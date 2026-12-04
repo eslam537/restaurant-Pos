@@ -113,14 +113,14 @@ async function loadProducts() { S.products = await api('/products?select=*&order
 function render() {
   if (!S.user) { renderLogin(); return; }
   var mgr = S.user.role === 'Manager';
-  var nav = [['pos', t('الكاشير', 'POS')], ['orders', t('الأوردرات', 'Orders')]];
+  var nav = [['pos', t('الكاشير', 'POS')], ['orders', t('الأوردرات', 'Orders')], ['delivery', t('التوصيل', 'Delivery')]];
   if (mgr) nav.push(['products', t('المنتجات', 'Products')], ['users', t('المستخدمين', 'Users')], ['sales', t('التقارير', 'Reports')]);
   var h = '<div class="top"><div class="brand">Restaurant POS</div><div class="nav">';
   nav.forEach(function (n) { h += '<button class="' + (S.page === n[0] ? 'on' : '') + '" onclick="go(\'' + n[0] + '\')">' + n[1] + '</button>'; });
   h += '<button onclick="setLang(\'' + (S.lang === 'ar' ? 'en' : 'ar') + '\')">' + (S.lang === 'ar' ? 'EN' : 'عربي') + '</button>' +
        '<button class="b-red" onclick="logout()">' + t('خروج', 'Logout') + ' (' + esc(S.user.username) + ')</button></div></div><div class="wrap" id="page"></div>';
   document.getElementById('app').innerHTML = h;
-  ({ pos: renderPos, orders: renderOrders, products: renderProducts, users: renderUsers, sales: renderSales })[S.page]();
+  ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, products: renderProducts, users: renderUsers, sales: renderSales })[S.page]();
 }
 function go(p) { S.page = p; render(); }
 
@@ -139,24 +139,25 @@ function renderPos() {
   });
   h += '</table><div class="row"><button onclick="chgQty(1)">+</button><button onclick="chgQty(-1)">-</button><button class="b-red" onclick="delItem()">' + t('احذف صنف', 'Remove') + '</button></div>' +
        '<div class="total">' + t('الإجمالي: ', 'Total: ') + money(cartTotal()) + '</div>' +
-       '<div class="grid2"><div><label>' + t('نوع الأوردر', 'Order type') + '</label><select id="otype"><option value="Takeaway">' + t('تيك أواي', 'Takeaway') + '</option><option value="Dine-in">' + t('صالة', 'Dine-in') + '</option><option value="Delivery">' + t('دليفري', 'Delivery') + '</option></select></div>' +
+       '<div class="grid2"><div><label>' + t('نوع الأوردر', 'Order type') + '</label><select id="otype" onchange="S.form=readForm();renderPos()"><option value="Takeaway">' + t('تيك أواي', 'Takeaway') + '</option><option value="Dine-in">' + t('صالة', 'Dine-in') + '</option><option value="Delivery">' + t('دليفري', 'Delivery') + '</option></select></div>' +
        '<div><label>' + t('الترابيزة', 'Table') + '</label><input id="otable"></div>' +
        '<div><label>' + t('العميل', 'Customer') + '</label><input id="ocust"></div><div><label>' + t('التليفون', 'Phone') + '</label><input id="ophone"></div></div>' +
-       '<label>' + t('العنوان', 'Address') + '</label><input id="oaddr">' +
+       '<label>' + t('العنوان', 'Address') + '</label><input id="oaddr">' + (S.form && S.form.otype === 'Delivery' ? '<label>' + t('رسوم التوصيل', 'Delivery fee') + '</label><input id="ofee" type="number" step="1" value="' + esc(S.form.ofee || '') + '" onchange="S.form=readForm();renderPos()">' : '') + '' +
        '<div class="row" style="margin-top:14px"><button class="b-green" style="padding:13px" onclick="saveOrder(\'Paid\')">' + t('حفظ الأوردر', 'Save order') + '</button>' +
        '<button class="b-blue" style="padding:13px" onclick="saveOrder(\'Held\')">' + t('تعليق الأوردر', 'Hold') + '</button></div>' +
        '<button style="width:100%;margin-top:8px" onclick="showHeld()">' + t('الأوردرات المعلقة', 'Held orders') + '</button></div></div>';
   document.getElementById('page').innerHTML = h;
-  if (S.form) { ['otype', 'otable', 'ocust', 'ophone', 'oaddr'].forEach(function (k) { document.getElementById(k).value = S.form[k] || document.getElementById(k).value; }); }
+  if (S.form) { ['otype', 'otable', 'ocust', 'ophone', 'oaddr'].forEach(function (k) { var el = document.getElementById(k); if (el) el.value = S.form[k] || el.value; }); }
 }
-function cartTotal() { return S.cart.reduce(function (a, c) { return a + c.price * c.qty; }, 0); }
+function delFee() { return (S.form && S.form.otype === 'Delivery') ? (Number(S.form.ofee) || 0) : 0; }
+function cartTotal() { return S.cart.reduce(function (a, c) { return a + c.price * c.qty; }, 0) + delFee(); }
 function addItem(id) {
   var p = S.products.find(function (x) { return x.id === id; });
   var ex = S.cart.find(function (c) { return c.name === p.name; });
   if (ex) ex.qty++; else S.cart.push({ name: p.name, name_ar: p.name_ar, price: Number(p.price), qty: 1 });
   S.form = readForm(); renderPos();
 }
-function readForm() { var g = function (i) { var e = document.getElementById(i); return e ? e.value : ''; }; return { otype: g('otype'), otable: g('otable'), ocust: g('ocust'), ophone: g('ophone'), oaddr: g('oaddr') }; }
+function readForm() { var g = function (i) { var e = document.getElementById(i); return e ? e.value : ''; }; return { otype: g('otype'), otable: g('otable'), ocust: g('ocust'), ophone: g('ophone'), oaddr: g('oaddr'), ofee: g('ofee') }; }
 function chgQty(d) { if (S.sel < 0 || !S.cart[S.sel]) return; S.cart[S.sel].qty += d; if (S.cart[S.sel].qty < 1) { S.cart.splice(S.sel, 1); S.sel = -1; } S.form = readForm(); renderPos(); }
 function delItem() { if (S.sel < 0) return; S.cart.splice(S.sel, 1); S.sel = -1; S.form = readForm(); renderPos(); }
 
@@ -164,7 +165,7 @@ async function saveOrder(status) {
   if (!S.cart.length) { toast(t('السلة فاضية', 'Cart is empty')); return; }
   var f = readForm();
   try {
-    var o = await api('/orders', 'POST', { order_type: f.otype, table_no: f.otable, customer: f.ocust, phone: f.ophone, address: f.oaddr, total: cartTotal(), cashier: S.user.username, status: status }, 'return=representation');
+    var o = await api('/orders', 'POST', { order_type: f.otype, table_no: f.otable, customer: f.ocust, phone: f.ophone, address: f.oaddr, total: cartTotal(), cashier: S.user.username, status: status, delivery_fee: delFee(), delivery_status: (f.otype === 'Delivery' ? 'New' : null) }, 'return=representation');
     var id = o[0].id;
     await api('/order_items', 'POST', S.cart.map(function (c) { return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty }; }));
     S.cart = []; S.sel = -1; S.form = null; renderPos();
@@ -184,7 +185,7 @@ async function showHeld() {
 async function resume(i) {
   var o = window.heldList[i];
   S.cart = o.order_items.map(function (it) { var p = S.products.find(function (x) { return x.name === it.product_name; }); return { name: it.product_name, name_ar: p ? p.name_ar : '', price: Number(it.price), qty: it.qty }; });
-  S.form = { otype: o.order_type, otable: o.table_no, ocust: o.customer, ophone: o.phone, oaddr: o.address };
+  S.form = { otype: o.order_type, otable: o.table_no, ocust: o.customer, ophone: o.phone, oaddr: o.address, ofee: o.delivery_fee || '' };
   await api('/orders?id=eq.' + o.id, 'DELETE');
   closeModal(); S.page = 'pos'; render();
 }
@@ -206,9 +207,32 @@ function showOrder(i) {
 }
 function printReceipt(o) {
   var w = window.open('', '_blank', 'width=380,height=600');
+  var extra = (o.order_type === 'Delivery') ? '<p>Delivery<br>' + esc(o.customer || '') + '<br>' + esc(o.phone || '') + '<br>' + esc(o.address || '') + (Number(o.delivery_fee) > 0 ? '<br>Fee: ' + money(o.delivery_fee) : '') + '</p>' : '';
   var rows = o.order_items.map(function (it) { return '<tr><td>' + esc(it.product_name) + '</td><td>' + it.qty + '</td><td>' + money(it.sub_total) + '</td></tr>'; }).join('');
-  w.document.write('<html dir="ltr"><body style="font-family:monospace;width:300px"><h3 style="text-align:center">Restaurant POS</h3><p>Order #' + o.id + '<br>' + new Date(o.created_at).toLocaleString() + '<br>Cashier: ' + esc(o.cashier) + '</p><table style="width:100%">' + rows + '</table><hr><h3>Total: ' + money(o.total) + '</h3><p style="text-align:center">Thank you</p></body></html>');
+  w.document.write('<html dir="ltr"><body style="font-family:monospace;width:300px"><h3 style="text-align:center">Restaurant POS</h3><p>Order #' + o.id + '<br>' + new Date(o.created_at).toLocaleString() + '<br>Cashier: ' + esc(o.cashier) + '</p>' + extra + '<table style="width:100%">' + rows + '</table><hr><h3>Total: ' + money(o.total) + '</h3><p style="text-align:center">Thank you</p></body></html>');
   w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 300);
+}
+
+/* ---------- delivery ---------- */
+async function renderDelivery() {
+  var r = await api('/orders?order_type=eq.Delivery&status=eq.Paid&delivery_status=in.(New,OnWay)&select=*&order=id');
+  window.delList = r;
+  var h = '<div class="panel"><h3 style="margin-bottom:10px">' + t('أوردرات التوصيل', 'Delivery orders') + '</h3><table><tr><th>#</th><th>' + t('الوقت', 'Time') + '</th><th>' + t('العميل', 'Customer') + '</th><th>' + t('التليفون', 'Phone') + '</th><th>' + t('العنوان', 'Address') + '</th><th>' + t('الإجمالي', 'Total') + '</th><th>' + t('الحالة', 'Status') + '</th><th></th></tr>';
+  r.forEach(function (o, i) {
+    var st = o.delivery_status || 'New';
+    var onway = st === 'OnWay';
+    h += '<tr><td>' + o.id + '</td><td>' + new Date(o.created_at).toLocaleTimeString() + '</td><td>' + esc(o.customer) + '</td><td>' + (o.phone ? '<a href="tel:' + esc(o.phone) + '" style="color:#38bdf8">' + esc(o.phone) + '</a>' : '') + '</td><td>' + esc(o.address) + '</td><td>' + money(o.total) + '</td><td>' + (onway ? t('في الطريق', 'On the way') : t('جديد', 'New')) + '</td><td><button class="' + (onway ? 'b-green' : 'b-blue') + '" onclick="setDelivery(' + i + ', \'' + (onway ? 'Delivered' : 'OnWay') + '\')">' + (onway ? t('تم التسليم', 'Delivered') : t('بدأ التوصيل', 'Start')) + '</button></td></tr>';
+  });
+  h += '</table>' + (r.length ? '' : '<p style="color:var(--mut);margin:12px 0">' + t('مفيش أوردرات توصيل مفتوحة', 'No open delivery orders') + '</p>') + '</div>';
+  document.getElementById('page').innerHTML = h;
+}
+async function setDelivery(i, st) {
+  var o = window.delList[i];
+  try {
+    await api('/orders?id=eq.' + o.id, 'PATCH', { delivery_status: st });
+    toast(st === 'Delivered' ? t('تم التسليم', 'Delivered') : t('خرج للتوصيل', 'On the way'));
+    renderDelivery();
+  } catch (e) { alert(e.message); }
 }
 
 /* ---------- products (manager) ---------- */
