@@ -46,11 +46,41 @@ tr.click{cursor:pointer}
 .modal.show{display:flex}
 .modal .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:760px;max-height:90vh;overflow:auto}
 .chip{display:inline-block;padding:2px 10px;border-radius:999px;background:#1e293b;font-size:12px}
+.dcard{background:#0b1224;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.dcard .dh{display:flex;justify-content:space-between;font-weight:bold;margin-bottom:8px;color:var(--amber)}
+.dcard .dm{color:#cbd5e1;font-size:14px;line-height:1.7}
+.dcard .db{display:flex;gap:8px;margin-top:10px}
+.dcard .db button{flex:1;padding:11px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
 .cards .c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
 .cards .v{font-size:28px;font-weight:bold;color:var(--gold);margin-top:6px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#16a34a;color:#fff;padding:12px 22px;border-radius:12px;display:none;z-index:20}
+.top{position:sticky;top:0;z-index:5}
+@media(max-width:700px){
+  .wrap{padding:12px}
+  .top{padding:10px 12px;gap:8px}
+  .brand{font-size:17px}
+  .nav{gap:6px}
+  .nav button{padding:7px 10px;font-size:13px}
+  .pos{grid-template-columns:1fr;gap:12px}
+  .grid2{grid-template-columns:1fr}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px}
+  .tile{padding:12px 8px}
+  .tile .n{font-size:14px;margin-bottom:6px}
+  .tile .p{font-size:16px}
+  .panel{padding:12px}
+  .cards{grid-template-columns:1fr 1fr;gap:10px}
+  .cards .v{font-size:22px}
+  .total{font-size:20px}
+  table{display:block;overflow-x:auto;white-space:nowrap}
+  th,td{padding:6px}
+  .login{margin:10px auto;border-radius:14px}
+  .login .l,.login .r{padding:20px;min-width:0}
+  .modal{padding:8px}
+  .modal .box{padding:14px}
+  .toast{width:calc(100% - 24px);text-align:center;font-size:14px;bottom:12px}
+}
 </style>
 </head>
 <body>
@@ -217,13 +247,28 @@ function printReceipt(o) {
 async function renderDelivery() {
   var r = await api('/orders?order_type=eq.Delivery&status=eq.Paid&delivery_status=in.(New,OnWay)&select=*&order=id');
   window.delList = r;
-  var h = '<div class="panel"><h3 style="margin-bottom:10px">' + t('أوردرات التوصيل', 'Delivery orders') + '</h3><table><tr><th>#</th><th>' + t('الوقت', 'Time') + '</th><th>' + t('العميل', 'Customer') + '</th><th>' + t('التليفون', 'Phone') + '</th><th>' + t('العنوان', 'Address') + '</th><th>' + t('الإجمالي', 'Total') + '</th><th>' + t('الحالة', 'Status') + '</th><th></th></tr>';
-  r.forEach(function (o, i) {
-    var st = o.delivery_status || 'New';
-    var onway = st === 'OnWay';
-    h += '<tr><td>' + o.id + '</td><td>' + new Date(o.created_at).toLocaleTimeString() + '</td><td>' + esc(o.customer) + '</td><td>' + (o.phone ? '<a href="tel:' + esc(o.phone) + '" style="color:#38bdf8">' + esc(o.phone) + '</a>' : '') + '</td><td>' + esc(o.address) + '</td><td>' + money(o.total) + '</td><td>' + (onway ? t('في الطريق', 'On the way') : t('جديد', 'New')) + '</td><td><button class="' + (onway ? 'b-green' : 'b-blue') + '" onclick="setDelivery(' + i + ', \'' + (onway ? 'Delivered' : 'OnWay') + '\')">' + (onway ? t('تم التسليم', 'Delivered') : t('بدأ التوصيل', 'Start')) + '</button></td></tr>';
-  });
-  h += '</table>' + (r.length ? '' : '<p style="color:var(--mut);margin:12px 0">' + t('مفيش أوردرات توصيل مفتوحة', 'No open delivery orders') + '</p>') + '</div>';
+  var h;
+  if (window.innerWidth < 700) {
+    h = '<div class="panel"><h3 style="margin-bottom:10px">' + t('أوردرات التوصيل', 'Delivery orders') + '</h3>';
+    r.forEach(function (o, i) {
+      var st = o.delivery_status || 'New';
+      var onway = st === 'OnWay';
+      h += '<div class="dcard"><div class="dh"><span>#' + o.id + '</span><span>' + money(o.total) + '</span></div>' +
+           '<div class="dm">' + esc(o.customer || '-') + '<br>' + (o.phone ? '<a href="tel:' + esc(o.phone) + '" style="color:#38bdf8">' + esc(o.phone) + '</a>' : '-') + '<br>' + esc(o.address || '-') + '</div>' +
+           '<div class="dm" style="margin-top:8px;color:' + (onway ? '#22c55e' : '#fe9a00') + '">' + (onway ? t('في الطريق', 'On the way') : t('جديد', 'New')) + '</div>' +
+           '<div class="db"><button class="' + (onway ? 'b-green' : 'b-blue') + '" onclick="setDelivery(' + i + ', \'' + (onway ? 'Delivered' : 'OnWay') + '\')">' + (onway ? t('تم التسليم', 'Delivered') : t('بدأ التوصيل', 'Start')) + '</button></div></div>';
+    });
+    if (!r.length) h += '<p style="color:var(--mut);margin:12px 0">' + t('مفيش أوردرات توصيل مفتوحة', 'No open delivery orders') + '</p>';
+    h += '</div>';
+  } else {
+    h = '<div class="panel"><h3 style="margin-bottom:10px">' + t('أوردرات التوصيل', 'Delivery orders') + '</h3><table><tr><th>#</th><th>' + t('الوقت', 'Time') + '</th><th>' + t('العميل', 'Customer') + '</th><th>' + t('التليفون', 'Phone') + '</th><th>' + t('العنوان', 'Address') + '</th><th>' + t('الإجمالي', 'Total') + '</th><th>' + t('الحالة', 'Status') + '</th><th></th></tr>';
+    r.forEach(function (o, i) {
+      var st = o.delivery_status || 'New';
+      var onway = st === 'OnWay';
+      h += '<tr><td>' + o.id + '</td><td>' + new Date(o.created_at).toLocaleTimeString() + '</td><td>' + esc(o.customer) + '</td><td>' + (o.phone ? '<a href="tel:' + esc(o.phone) + '" style="color:#38bdf8">' + esc(o.phone) + '</a>' : '') + '</td><td>' + esc(o.address) + '</td><td>' + money(o.total) + '</td><td>' + (onway ? t('في الطريق', 'On the way') : t('جديد', 'New')) + '</td><td><button class="' + (onway ? 'b-green' : 'b-blue') + '" onclick="setDelivery(' + i + ', \'' + (onway ? 'Delivered' : 'OnWay') + '\')">' + (onway ? t('تم التسليم', 'Delivered') : t('بدأ التوصيل', 'Start')) + '</button></td></tr>';
+    });
+    h += '</table>' + (r.length ? '' : '<p style="color:var(--mut);margin:12px 0">' + t('مفيش أوردرات توصيل مفتوحة', 'No open delivery orders') + '</p>') + '</div>';
+  }
   document.getElementById('page').innerHTML = h;
 }
 async function setDelivery(i, st) {
