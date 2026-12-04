@@ -46,6 +46,13 @@ tr.click{cursor:pointer}
 .modal.show{display:flex}
 .modal .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:760px;max-height:90vh;overflow:auto}
 .chip{display:inline-block;padding:2px 10px;border-radius:999px;background:#1e293b;font-size:12px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:170px;padding:8px 0 0}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px}
+.bar .b{width:100%;background:linear-gradient(180deg,#0084d1,#38bdf8);border-radius:6px 6px 0 0;min-height:3px}
+.bar .l{font-size:11px;color:var(--mut)}
+.bar .v{font-size:10px;color:var(--gold)}
+.hbar{height:8px;background:#1e293b;border-radius:6px;overflow:hidden;margin-top:5px}
+.hbar i{display:block;height:100%;background:var(--amber)}
 .dcard{background:#0b1224;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 .dcard .dh{display:flex;justify-content:space-between;font-weight:bold;margin-bottom:8px;color:var(--amber)}
 .dcard .dm{color:#cbd5e1;font-size:14px;line-height:1.7}
@@ -92,7 +99,7 @@ tr.click{cursor:pointer}
 var API = 'https://agptctkroozzusqcnvph.supabase.co/rest/v1';
 var KEY = 'sb_publishable_miRPfRGGBx1rhHhyrYragA_C-koP1ms';
 
-var S = { lang: localStorage.getItem('lang') || 'ar', user: null, pass: null, page: 'pos', products: [], cart: [], sel: -1, cat: 'all', editId: null, selOrder: null };
+var S = { lang: localStorage.getItem('lang') || 'ar', user: null, pass: null, range: 'today', page: 'pos', products: [], cart: [], sel: -1, cat: 'all', editId: null, selOrder: null };
 
 function t(ar, en) { return S.lang === 'ar' ? ar : en; }
 function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -319,14 +326,61 @@ async function delUser(id) { if (id === S.user.id) { toast(t('مينفعش تح�
 
 /* ---------- reports (manager) ---------- */
 async function renderSales() {
-  var r = await api('/orders?status=eq.Paid&select=total,created_at,order_items(product_name,qty,sub_total)');
-  var today = new Date().toDateString(), tt = 0, tc = 0, all = 0, byP = {};
-  r.forEach(function (o) { all += Number(o.total); if (new Date(o.created_at).toDateString() === today) { tt += Number(o.total); tc++; } o.order_items.forEach(function (i) { byP[i.product_name] = (byP[i.product_name] || 0) + i.qty; }); });
+  var range = S.range || 'today';
+  var r = await api('/orders?status=eq.Paid&select=total,created_at,order_type,delivery_fee,order_items(product_name,qty,sub_total)&order=created_at.desc&limit=1000');
+  var now = new Date();
+  var start = null;
+  if (range === 'today') start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  else if (range === '7d') start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+  else if (range === 'month') start = new Date(now.getFullYear(), now.getMonth(), 1);
+  var sel = r.filter(function (o) { return !start || new Date(o.created_at) >= start; });
+  var sum = 0, cnt = sel.length, delCnt = 0, byP = {}, byT = {};
+  sel.forEach(function (o) {
+    var tot = Number(o.total); sum += tot;
+    if (o.order_type === 'Delivery') delCnt++;
+    byT[o.order_type] = (byT[o.order_type] || 0) + tot;
+    (o.order_items || []).forEach(function (i) { byP[i.product_name] = (byP[i.product_name] || 0) + i.qty; });
+  });
+  var avg = cnt ? sum / cnt : 0;
+
+  var days = [], dsum = {};
+  for (var k = 6; k >= 0; k--) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - k); days.push(d); dsum[d.toDateString()] = 0; }
+  r.forEach(function (o) { var key = new Date(o.created_at).toDateString(); if (key in dsum) dsum[key] += Number(o.total); });
+  var vals = days.map(function (d) { return dsum[d.toDateString()]; });
+  var maxD = Math.max.apply(null, vals.concat([1]));
+  var dn = S.lang === 'ar' ? ['أحد', 'إتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var chart = '<div class="bars">';
+  days.forEach(function (d) {
+    var v = dsum[d.toDateString()];
+    chart += '<div class="bar"><div class="v">' + (v ? money(v) : '') + '</div><div class="b" style="height:' + Math.max(3, Math.round(v / maxD * 120)) + 'px"></div><div class="l">' + dn[d.getDay()] + '</div></div>';
+  });
+  chart += '</div>';
+
   var top = Object.keys(byP).sort(function (a, b) { return byP[b] - byP[a]; }).slice(0, 8);
-  var h = '<div class="cards"><div class="c">' + t('مبيعات النهاردة', "Today's sales") + '<div class="v">' + money(tt) + '</div></div><div class="c">' + t('أوردرات النهاردة', "Today's orders") + '<div class="v">' + tc + '</div></div><div class="c">' + t('إجمالي المبيعات', 'All-time sales') + '<div class="v">' + money(all) + '</div></div><div class="c">' + t('كل الأوردرات', 'All orders') + '<div class="v">' + r.length + '</div></div></div>' +
-    '<div class="panel"><h3 style="margin-bottom:10px">' + t('الأكثر مبيعًا', 'Top sellers') + '</h3><table>';
-  top.forEach(function (n) { h += '<tr><td>' + esc(n) + '</td><td>' + byP[n] + '</td></tr>'; });
-  document.getElementById('page').innerHTML = h + '</table></div>';
+  var maxQ = top.length ? byP[top[0]] : 1;
+  var topHtml = top.map(function (n) {
+    return '<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>' + esc(n) + '</span><span style="color:var(--gold)">' + byP[n] + '</span></div><div class="hbar"><i style="width:' + Math.round(byP[n] / maxQ * 100) + '%"></i></div></div>';
+  }).join('');
+  if (!topHtml) topHtml = '<p style="color:var(--mut)">' + t('مفيش مبيعات في الفترة دي', 'No sales in this period') + '</p>';
+
+  var tnames = { Takeaway: t('تيك أواي', 'Takeaway'), 'Dine-in': t('صالة', 'Dine-in'), Delivery: t('دليفري', 'Delivery') };
+  var typeHtml = Object.keys(byT).map(function (k) {
+    return '<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><span>' + (tnames[k] || esc(k)) + '</span><span style="color:var(--gold)">' + money(byT[k]) + '</span></div>';
+  }).join('');
+  if (!typeHtml) typeHtml = '<p style="color:var(--mut)">' + t('مفيش بيانات', 'No data') + '</p>';
+
+  var ranges = [['today', t('النهاردة', 'Today')], ['7d', t('آخر 7 أيام', 'Last 7 days')], ['month', t('الشهر ده', 'This month')], ['all', t('الكل', 'All')]];
+  var chips = '<div class="chips">' + ranges.map(function (c) {
+    return '<button class="' + (range === c[0] ? 'on' : '') + '" onclick="S.range=\'' + c[0] + '\';renderSales()">' + c[1] + '</button>';
+  }).join('') + '</div>';
+
+  var card = function (label, val) { return '<div class="c">' + label + '<div class="v">' + val + '</div></div>'; };
+  var h = chips +
+    '<div class="cards">' + card(t('المبيعات', 'Sales'), money(sum)) + card(t('عدد الأوردرات', 'Orders'), cnt) + card(t('متوسط الأوردر', 'Avg order'), money(avg)) + card(t('أوردرات توصيل', 'Deliveries'), delCnt) + '</div>' +
+    '<div class="panel" style="margin-bottom:16px"><h3 style="margin-bottom:6px">' + t('آخر 7 أيام', 'Last 7 days') + '</h3>' + chart + '</div>' +
+    '<div class="pos"><div class="panel"><h3 style="margin-bottom:12px">' + t('الأكثر مبيعًا', 'Top sellers') + '</h3>' + topHtml + '</div>' +
+    '<div class="panel"><h3 style="margin-bottom:12px">' + t('حسب نوع الأوردر', 'By order type') + '</h3>' + typeHtml + '</div></div>';
+  document.getElementById('page').innerHTML = h;
 }
 
 document.getElementById('modal').addEventListener('click', function (e) { if (e.target.id === 'modal') closeModal(); });
