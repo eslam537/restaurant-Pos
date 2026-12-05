@@ -160,7 +160,7 @@ var API = 'https://agptctkroozzusqcnvph.supabase.co/rest/v1';
 var KEY = 'sb_publishable_miRPfRGGBx1rhHhyrYragA_C-koP1ms';
 
 var S = { lang: localStorage.getItem('lang') || 'ar', user: null, pass: null, range: 'today', page: 'pos', products: [], cart: [], sel: -1, cat: 'all', editId: null, selOrder: null,
-          sizes: {}, addonsMap: {}, addonList: [], tables: [], pick: null };
+          sizes: {}, addonsMap: {}, addonList: [], tables: [], pick: null, set: {} };
 
 function t(ar, en) { return S.lang === 'ar' ? ar : en; }
 function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -200,7 +200,7 @@ async function doLogin() {
   try {
     var r = await api('/rpc/login', 'POST', { p_username: u, p_password: p });
     if (!r || !r.length) { document.getElementById('err').textContent = t('بيانات الدخول غلط', 'Wrong username or password'); return; }
-    S.user = r[0]; S.pass = p; S.page = 'pos'; await loadProducts(); await loadExtras(); try { await loadTables(); } catch (e) {} render(); startPolling();
+    S.user = r[0]; S.pass = p; S.page = 'pos'; await loadProducts(); await loadExtras(); try { await loadTables(); } catch (e) {} await loadSettings(); render(); startPolling();
   } catch (e) { document.getElementById('err').textContent = t('خطأ في الاتصال: ', 'Connection error: ') + e.message; }
 }
 function logout() { stopPolling(); S.user = null; S.pass = null; S.cart = []; render(); }
@@ -222,13 +222,24 @@ async function loadExtras() {
 }
 async function loadTables() { S.tables = await api('/tables?select=*&order=table_no'); }
 
+/* إعدادات المطعم (جدول settings: k/v) */
+async function loadSettings() {
+  S.set = {};
+  try {
+    var r = await api('/settings?select=*');
+    r.forEach(function (x) { S.set[x.k] = x.v; });
+  } catch (e) { S.set = {}; }
+}
+function st(k, d) { var v = S.set ? S.set[k] : null; return (v === undefined || v === null || v === '') ? (d || '') : v; }
+function stNum(k) { var v = parseFloat(st(k, '0')); return isNaN(v) ? 0 : v; }
+
 /* ---------- shell ---------- */
 function render() {
   if (!S.user) { renderLogin(); return; }
   var mgr = S.user.role === 'Manager';
   var nav = [['pos', '\uD83D\uDCB5', t('الكاشير', 'POS')], ['tables', '\uD83C\uDF7D\uFE0F', t('الترابيزات', 'Tables')], ['orders', '\uD83E\uDDFE', t('الأوردرات', 'Orders')], ['delivery', '\uD83D\uDEF5', t('التوصيل', 'Delivery')], ['kitchen', '\uD83D\uDC68\u200D\uD83C\uDF73', t('المطبخ', 'Kitchen')]];
   nav.push(['expenses', '\uD83D\uDCB8', t('المصروفات', 'Expenses')]);
-  if (mgr) nav.push(['products', '\uD83C\uDF54', t('المنتجات', 'Products')], ['stock', '\uD83D\uDCE6', t('المخزون', 'Stock')], ['customers', '\uD83D\uDC64', t('العملاء', 'Customers')], ['users', '\uD83D\uDC65', t('المستخدمين', 'Users')], ['log', '\uD83D\uDCDC', t('سجل المبيعات', 'Sales log')], ['sales', '\uD83D\uDCCA', t('التقارير', 'Reports')], ['sizes', '\uD83D\uDCCF', t('الأحجام', 'Sizes')], ['extras', '\u2795', t('الإضافات', 'Extras')]);
+  if (mgr) nav.push(['products', '\uD83C\uDF54', t('المنتجات', 'Products')], ['stock', '\uD83D\uDCE6', t('المخزون', 'Stock')], ['customers', '\uD83D\uDC64', t('العملاء', 'Customers')], ['users', '\uD83D\uDC65', t('المستخدمين', 'Users')], ['log', '\uD83D\uDCDC', t('سجل المبيعات', 'Sales log')], ['sales', '\uD83D\uDCCA', t('التقارير', 'Reports')], ['sizes', '\uD83D\uDCCF', t('الأحجام', 'Sizes')], ['extras', '\u2795', t('الإضافات', 'Extras')], ['settings', '\u2699\uFE0F', t('الإعدادات', 'Settings')]);
   var h = '<div class="top"><div class="l"><button class="hb" onclick="toggleDrawer()" aria-label="menu">&#9776;</button><div class="brand">Restaurant POS</div></div>' +
        '<div class="nav"><button class="' + (S.page === 'shift' ? 'on' : '') + '" onclick="go(\'shift\')">' + t('الوردية', 'Shift') + '</button></div></div>' +
        '<div class="scrim" id="scrim" onclick="toggleDrawer(false)"></div><div class="drawer" id="drawer"><div class="dt"><b>Restaurant POS</b><span>' + esc(S.user.username) + '</span></div>';
@@ -236,7 +247,7 @@ function render() {
   h += '<div class="sp"></div><button class="it" onclick="setLang(\'' + (S.lang === 'ar' ? 'en' : 'ar') + '\')">\uD83C\uDF10&nbsp; ' + (S.lang === 'ar' ? 'English' : 'عربي') + '</button>' +
        '<button class="it out" onclick="logout()">\uD83D\uDEAA&nbsp; ' + t('خروج', 'Logout') + ' (' + esc(S.user.username) + ')</button></div><div class="wrap" id="page"></div>';
   document.getElementById('app').innerHTML = h;
-  (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, stock: renderStock, log: renderLog, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras })[S.page] || renderPos)();
+  (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, stock: renderStock, log: renderLog, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras, settings: renderSettings })[S.page] || renderPos)();
 }
 function go(p) { S.page = p; render(); }
 function toggleDrawer(f) { var d = document.getElementById('drawer'), c = document.getElementById('scrim'); if (!d) return; var on = (f === undefined) ? !d.classList.contains('open') : f; d.classList.toggle('open', on); c.classList.toggle('show', on); }
@@ -459,9 +470,7 @@ async function renderTables() {
   el.innerHTML = '<div class="panel">' + t('بيتحمّل...', 'Loading...') + '</div>';
   try { await loadTables(); }
   catch (e) {
-    el.innerHTML = '<div class="panel"><h3>' + t('الترابيزات', 'Tables') + '</h3><p style="color:#E11D48;margin-top:10px">' +
-      t('مش لاقي جدول الترابيزات. شغّل سكربت SQL اللي جاي في محرر SQL في سوبابيز الأول.',
-        'Tables table not found. Run the SQL script in Supabase first.') + '</p></div>';
+    el.innerHTML = warnBox(t('الترابيزات', 'Tables'), 'tables', e);
     return;
   }
   var held = [];
@@ -538,10 +547,15 @@ async function doMove(id, no) {
 /* ---------- sizes admin (v23) ---------- */
 var SZ = { pid: null };
 function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
-function warnBox(title, table) {
-  return '<div class="panel"><h3>' + esc(title) + '</h3><p style="color:#E11D48;margin-top:10px">' +
-    t('مش لاقي جدول ', 'Table not found: ') + esc(table) + ' - ' +
-    t('شغّل سكربت SQL الأول', 'run the SQL script first') + '</p></div>';
+function warnBox(title, table, err) {
+  var msg = err && err.message ? err.message : '';
+  var perm = msg.toLowerCase().indexOf('permission denied') >= 0;
+  var tip = perm
+    ? t('الجدول موجود بس مفيش صلاحية. شغّل سطر الـ GRANT اللي في سكربت SQL.', 'Table exists but anon has no permission. Run the GRANT lines from the SQL script.')
+    : t('شغّل سكربت SQL الأول.', 'Run the SQL script first.');
+  return '<div class="panel"><h3>' + esc(title) + '</h3>' +
+    '<p style="color:#E11D48;margin-top:10px">' + esc(table) + ': ' + esc(tip) + '</p>' +
+    (msg ? '<p style="color:var(--mut);font-size:12px;margin-top:6px;word-break:break-all">' + esc(msg) + '</p>' : '') + '</div>';
 }
 async function renderSizes() {
   var el = document.getElementById('page');
@@ -550,7 +564,7 @@ async function renderSizes() {
   if (!SZ.pid && S.products.length) SZ.pid = S.products[0].id;
   var rows;
   try { rows = await api('/product_sizes?select=*&order=id'); }
-  catch (e) { el.innerHTML = warnBox(t('الأحجام', 'Sizes'), 'product_sizes'); return; }
+  catch (e) { el.innerHTML = warnBox(t('الأحجام', 'Sizes'), 'product_sizes', e); return; }
   window.allSizes = rows;
   var mine = rows.filter(function (r) { return String(r.product_id) === String(SZ.pid); });
   var cur = S.products.find(function (p) { return String(p.id) === String(SZ.pid); });
@@ -624,7 +638,7 @@ async function renderExtras() {
   if (!AD.pid && S.products.length) AD.pid = S.products[0].id;
   var list, links;
   try { list = await api('/addons?select=*&order=id'); }
-  catch (e) { el.innerHTML = warnBox(t('الإضافات', 'Extras'), 'addons'); return; }
+  catch (e) { el.innerHTML = warnBox(t('الإضافات', 'Extras'), 'addons', e); return; }
   try { links = await api('/product_addons?select=*'); } catch (e) { links = []; }
   window.allAddons = list;
   var mine = links.filter(function (l) { return String(l.product_id) === String(AD.pid); })
@@ -709,6 +723,53 @@ async function toggleLink(addonId, on) {
   renderExtras();
 }
 
+
+/* ---------- restaurant settings (v24) ---------- */
+async function renderSettings() {
+  var el = document.getElementById('page');
+  el.innerHTML = '<div class="panel">' + t('بيتحمّل...', 'Loading...') + '</div>';
+  await loadSettings();
+  var h = '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">' +
+    '<h3>' + t('إعدادات المطعم', 'Restaurant settings') + '</h3>' +
+    '<button class="b-blue" onclick="renderSettings()">' + t('تحديث', 'Refresh') + '</button></div>' +
+    '<p style="color:var(--mut);font-size:13px;margin-bottom:10px">' +
+    t('البيانات دي بتظهر على الفاتورة اللي بتتطبع من الموقع.', 'These details appear on the receipt printed from the site.') + '</p>' +
+    '<div class="grid2">' +
+    '<div><label>' + t('اسم المطعم', 'Restaurant name') + '</label><input id="stName" value="' + esc(st('rest_name', '')) + '"></div>' +
+    '<div><label>' + t('التليفون', 'Phone') + '</label><input id="stPhone" value="' + esc(st('rest_phone', '')) + '"></div></div>' +
+    '<label>' + t('العنوان', 'Address') + '</label><input id="stAddr" value="' + esc(st('rest_address', '')) + '">' +
+    '<label>' + t('فوتر الفاتورة', 'Receipt footer') + '</label><input id="stFoot" value="' + esc(st('rest_footer', '')) + '" placeholder="' + t('شكراً لزيارتكم', 'Thank you for your visit') + '">' +
+    '<div class="grid2">' +
+    '<div><label>' + t('اسم الكاشير الافتراضي', 'Default cashier') + '</label><input id="stCash" value="' + esc(st('rest_cashier', '')) + '"></div>' +
+    '<div><label>' + t('الضريبة %', 'Tax %') + '</label><input id="stTax" type="number" step="any" inputmode="decimal" value="' + esc(st('rest_tax', '0')) + '"></div></div>' +
+    '<div class="grid2">' +
+    '<div><label>' + t('الخدمة %', 'Service %') + '</label><input id="stSrv" type="number" step="any" inputmode="decimal" value="' + esc(st('rest_service', '0')) + '"></div>' +
+    '<div style="display:flex;align-items:flex-end"><button class="b-green" style="width:100%;padding:12px" onclick="saveSettings()">' + t('حفظ الإعدادات', 'Save settings') + '</button></div></div>' +
+    '<p style="color:var(--mut);font-size:12px;margin-top:14px">' +
+    t('الضريبة والخدمة بتتحسب كجزء من السعر (السعر شامل) وبتظهر في الفاتورة تحت الإجمالي، والإجمالي نفسه ما بيتغيرش.',
+      'Tax and service are shown as included in the price, under the total; the total itself does not change.') + '</p>' +
+    '</div>';
+  el.innerHTML = h;
+}
+
+async function saveSettings() {
+  var rows = [
+    { k: 'rest_name', v: val('stName') },
+    { k: 'rest_phone', v: val('stPhone') },
+    { k: 'rest_address', v: val('stAddr') },
+    { k: 'rest_footer', v: val('stFoot') },
+    { k: 'rest_cashier', v: val('stCash') },
+    { k: 'rest_tax', v: val('stTax') || '0' },
+    { k: 'rest_service', v: val('stSrv') || '0' }
+  ];
+  try {
+    await api('/settings', 'POST', rows, 'resolution=merge-duplicates,return=minimal');
+    await loadSettings();
+    toast(t('تم حفظ الإعدادات', 'Settings saved'));
+    renderSettings();
+  } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
+}
+
 /* ---------- orders ---------- */
 async function renderOrders() {
   var r = await api('/orders?status=eq.Paid&select=*,order_items(*)&order=id.desc&limit=100');
@@ -738,7 +799,7 @@ function printReceipt(o) {
   var typeTxt = o.order_type === 'Dine-in' ? t('صالة', 'Dine-in') : (isDel ? t('دليفري', 'Delivery') : t('تيك أواي', 'Takeaway'));
   var fee = Number(o.delivery_fee) || 0;
   var info = '<div class="r"><span class="l">' + t('التاريخ', 'Date') + '</span><span dir="ltr">' + esc(new Date(o.created_at).toLocaleString()) + '</span></div>' +
-             '<div class="r"><span class="l">' + t('الكاشير', 'Cashier') + '</span><span>' + esc(o.cashier || '') + '</span></div>' +
+             '<div class="r"><span class="l">' + t('الكاشير', 'Cashier') + '</span><span>' + esc(o.cashier || st('rest_cashier', '')) + '</span></div>' +
              '<div class="r"><span class="l">' + t('الدفع', 'Payment') + '</span><b>' + (o.payment_method === 'Visa' ? t('فيزا', 'Visa') : t('كاش', 'Cash')) + '</b></div>' +
              (o.order_type === 'Dine-in' && o.table_no ? '<div class="r"><span class="l">' + t('الطرابيزة', 'Table') + '</span><b>' + esc(o.table_no) + '</b></div>' : '');
   var del = '';
@@ -761,6 +822,11 @@ function printReceipt(o) {
   var dsc = Number(o.discount) || 0;
   var subRow = dsc > 0 ? '<div class="r" style="margin-top:6px"><span class="l">' + t('المجموع', 'Subtotal') + '</span><b>' + money((o.order_items || []).reduce(function (a, it) { return a + Number(it.sub_total); }, 0)) + '</b></div><div class="r" style="color:#E11D48"><span>' + t('خصم', 'Discount') + '</span><b>-' + money(dsc) + '</b></div>' : '';
   var feeRow = (isDel && fee > 0) ? '<div class="r" style="margin-top:6px"><span class="l">' + t('رسوم التوصيل', 'Delivery fee') + '</span><b>' + money(fee) + '</b></div>' : '';
+  // الضريبة والخدمة جزء من السعر (السعر شامل) - الإجمالي ما بيتغيرش
+  var tot = Number(o.total) || 0, taxRows = '';
+  var tp = stNum('rest_tax'), sp2 = stNum('rest_service');
+  if (tp > 0) taxRows += '<div class="r" style="font-size:11px"><span class="l">' + t('منها ضريبة ', 'VAT included ') + tp + '%</span><b>' + money(tot - tot / (1 + tp / 100)) + '</b></div>';
+  if (sp2 > 0) taxRows += '<div class="r" style="font-size:11px"><span class="l">' + t('منها خدمة ', 'Service included ') + sp2 + '%</span><b>' + money(tot - tot / (1 + sp2 / 100)) + '</b></div>';
   var css = '*{box-sizing:border-box}body{margin:0;width:300px;font-family:Tahoma,"Segoe UI",Arial,sans-serif;font-size:13px;color:#192324;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
     '.hd{background:#0F3D3E;color:#fff;text-align:center;padding:16px 8px;border-bottom:4px solid #14B8A6}.hd h2{margin:0;font-size:20px}' +
     '.no{text-align:center;margin:12px 0 4px}.no small{display:block;color:#6e787a;font-size:11px;letter-spacing:1px}.no b{font-size:28px}' +
@@ -783,12 +849,15 @@ function printReceipt(o) {
     '.wrap{padding:0 4px}hr{border-top:1px dashed #000}' +
     '.it{border-bottom:1px solid #000}}';
   var html = '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>#' + o.id + '</title><style>' + css + '</style></head><body>' +
-    '<div class="hd"><h2>Restaurant POS</h2></div>' +
+    '<div class="hd"><h2>' + esc(st('rest_name', 'Restaurant POS')) + '</h2>' +
+    (st('rest_address') ? '<div style="font-size:12px;margin-top:2px">' + esc(st('rest_address')) + '</div>' : '') +
+    (st('rest_phone') ? '<div style="font-size:12px">' + esc(st('rest_phone')) + '</div>' : '') + '</div>' +
     '<div class="no"><small>' + t('فاتورة', 'RECEIPT') + '</small><b>#' + o.id + '</b></div><span class="pill">' + typeTxt + '</span>' +
     (o.status === 'Cancelled' ? '<div class="canc">' + t('— ملغي —', '- CANCELLED -') + '</div>' : '') +
     '<div class="wrap"><hr>' + info + del + '<hr><div class="sec">' + t('الأصناف', 'ITEMS') + '</div>' + rows + subRow + feeRow +
     '<div class="tot"><span>' + t('الإجمالي', 'TOTAL') + '</span><b>' + money(o.total) + '</b></div>' +
-    '<div class="ft">' + t('شكراً لزيارتكم', 'Thank you for your visit') + '</div></div></bo' + 'dy></html>';
+    taxRows +
+    '<div class="ft">' + esc(st('rest_footer', t('شكراً لزيارتكم', 'Thank you for your visit'))) + '</div></div></bo' + 'dy></html>';
   w.document.write(html);
   w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 400);
 }
