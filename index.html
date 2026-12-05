@@ -290,11 +290,50 @@ function showOrder(i) {
   openModal(h);
 }
 function printReceipt(o) {
-  var w = window.open('', '_blank', 'width=380,height=600');
-  var extra = (o.order_type === 'Delivery') ? '<p>Delivery<br>' + esc(o.customer || '') + '<br>' + esc(o.phone || '') + '<br>' + esc(o.address || '') + (Number(o.delivery_fee) > 0 ? '<br>Fee: ' + money(o.delivery_fee) : '') + '</p>' : '';
-  var rows = o.order_items.map(function (it) { return '<tr><td>' + esc(it.product_name) + '</td><td>' + it.qty + '</td><td>' + money(it.sub_total) + '</td></tr>'; }).join('');
-  w.document.write('<html dir="ltr"><body style="font-family:monospace;width:300px"><h3 style="text-align:center">Restaurant POS</h3><p>Order #' + o.id + '<br>' + new Date(o.created_at).toLocaleString() + '<br>Cashier: ' + esc(o.cashier) + '</p>' + extra + '<table style="width:100%">' + rows + '</table><hr><h3>Total: ' + money(o.total) + '</h3><p style="text-align:center">Thank you</p></body></html>');
-  w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 300);
+  var w = window.open('', '_blank', 'width=400,height=700');
+  if (!w) { alert(t('اسمح بالنوافذ المنبثقة عشان الطباعة', 'Allow pop-ups to print')); return; }
+  var ar = S.lang === 'ar';
+  var isDel = o.order_type === 'Delivery';
+  var typeTxt = o.order_type === 'Dine-in' ? t('صالة', 'Dine-in') : (isDel ? t('دليفري', 'Delivery') : t('تيك أواي', 'Takeaway'));
+  var fee = Number(o.delivery_fee) || 0;
+  var info = '<div class="r"><span class="l">' + t('التاريخ', 'Date') + '</span><span>' + esc(new Date(o.created_at).toLocaleString()) + '</span></div>' +
+             '<div class="r"><span class="l">' + t('الكاشير', 'Cashier') + '</span><span>' + esc(o.cashier || '') + '</span></div>' +
+             (o.order_type === 'Dine-in' && o.table_no ? '<div class="r"><span class="l">' + t('الطرابيزة', 'Table') + '</span><b>' + esc(o.table_no) + '</b></div>' : '');
+  var del = '';
+  if (isDel) {
+    del = '<div class="box"><div class="bt">' + t('بيانات التوصيل', 'Delivery details') + '</div>' +
+          '<div class="k">' + t('اسم العميل', 'Customer name') + '</div><div class="v">' + esc(o.customer || '-') + '</div>' +
+          '<div class="k">' + t('رقم التليفون', 'Phone') + '</div><div class="v">' + esc(o.phone || '-') + '</div>' +
+          '<div class="k">' + t('العنوان', 'Address') + '</div><div class="v">' + esc(o.address || '-') + '</div></div>';
+  }
+  var rows = (o.order_items || []).map(function (it) {
+    var p = S.products.find(function (x) { return x.name === it.product_name; });
+    var nm = (ar && p && p.name_ar) ? p.name_ar : it.product_name;
+    var q = Number(it.qty) || 1;
+    var unit = it.price != null ? Number(it.price) : (Number(it.sub_total) / q);
+    return '<div class="it"><div class="in">' + esc(nm) + '</div><div class="r"><span class="l">' + q + ' &times; ' + money(unit) + '</span><b>' + money(it.sub_total) + '</b></div></div>';
+  }).join('');
+  var feeRow = (isDel && fee > 0) ? '<div class="r" style="margin-top:6px"><span class="l">' + t('رسوم التوصيل', 'Delivery fee') + '</span><b>' + money(fee) + '</b></div>' : '';
+  var css = '*{box-sizing:border-box}body{margin:0;width:300px;font-family:Tahoma,"Segoe UI",Arial,sans-serif;font-size:13px;color:#192324;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    '.hd{background:#0F3D3E;color:#fff;text-align:center;padding:16px 8px;border-bottom:4px solid #14B8A6}.hd h2{margin:0;font-size:20px}' +
+    '.no{text-align:center;margin:12px 0 4px}.no small{display:block;color:#6e787a;font-size:11px;letter-spacing:1px}.no b{font-size:28px}' +
+    '.pill{display:block;width:max-content;margin:4px auto 8px;padding:3px 16px;border-radius:20px;color:#fff;font-weight:bold;background:' + (isDel ? '#FB7185' : '#14B8A6') + '}' +
+    '.canc{text-align:center;color:#FB7185;font-weight:bold}.wrap{padding:0 14px}hr{border:0;border-top:1px dashed #aaa;margin:10px 0}' +
+    '.r{display:flex;justify-content:space-between;gap:8px;margin:2px 0}.l{color:#6e787a}' +
+    '.box{background:#F0FDFA;border:1.5px solid #14B8A6;border-radius:10px;padding:10px 12px;margin:10px 0}.bt{color:#E11D48;font-weight:bold;margin-bottom:6px}' +
+    '.k{color:#6e787a;font-size:11px;margin-top:6px}.v{font-weight:bold;font-size:14px;word-break:break-word}' +
+    '.sec{color:#6e787a;font-size:11px;letter-spacing:1px;margin:6px 0}.it{padding:6px 0;border-bottom:1px solid #e4e8e9}.in{font-weight:bold;font-size:14px}' +
+    '.tot{background:#0F3D3E;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px;border-radius:6px;margin:12px 0;font-weight:bold}.tot b{font-size:20px}' +
+    '.ft{text-align:center;font-weight:bold;padding-bottom:16px}';
+  var html = '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>#' + o.id + '</title><style>' + css + '</style></head><body>' +
+    '<div class="hd"><h2>Restaurant POS</h2></div>' +
+    '<div class="no"><small>' + t('فاتورة', 'RECEIPT') + '</small><b>#' + o.id + '</b></div><span class="pill">' + typeTxt + '</span>' +
+    (o.status === 'Cancelled' ? '<div class="canc">' + t('— ملغي —', '- CANCELLED -') + '</div>' : '') +
+    '<div class="wrap"><hr>' + info + del + '<hr><div class="sec">' + t('الأصناف', 'ITEMS') + '</div>' + rows + feeRow +
+    '<div class="tot"><span>' + t('الإجمالي', 'TOTAL') + '</span><b>' + money(o.total) + '</b></div>' +
+    '<div class="ft">' + t('شكراً لزيارتكم', 'Thank you for your visit') + '</div></div></bo' + 'dy></html>';
+  w.document.write(html);
+  w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 400);
 }
 
 /* ---------- delivery ---------- */
