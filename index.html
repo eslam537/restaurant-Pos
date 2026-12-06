@@ -470,11 +470,17 @@ async function saveOrder(status) {
   var onTable = (f.otype === 'Dine-in' && tblNo !== '');
   // أوردر على ترابيزة: الحفظ العادي بيسيبه مفتوح (Held) لحد ما يتحصّل من شاشة الترابيزات
   var real = (status === 'Paid' && onTable && !S.paying) ? 'Held' : status;
+  /* نافذة التذكرة بتتفتح وقت الضغط نفسه، لأن المتصفح بيمنع أي نافذة تفتح بعد انتظار الشبكة */
+  var ktWin = null;
+  if (kitchenAuto() && status === 'Paid') {
+    try { ktWin = window.open('', '_blank', 'width=400,height=700'); } catch (e0) { ktWin = null; }
+    if (ktWin) { try { ktWin.document.write('<html dir="' + (S.lang === 'ar' ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('تذكرة مطبخ', 'Kitchen ticket') + '</title></head><body style="font-family:Tahoma,Arial,sans-serif;padding:24px;text-align:center;color:#192324;font-size:16px">' + t('جاري تحضير تذكرة المطبخ...', 'Preparing the kitchen ticket...') + '</body></html>'); ktWin.document.close(); } catch (e1) {} }
+  }
   try {
     await loadProducts();
     for (var k = 0; k < S.cart.length; k++) {
       var cp = S.products.find(function (x) { return x.name === S.cart[k].name; });
-      if (real === 'Paid' && cp && cp.stock !== null && cp.stock !== undefined && S.cart[k].qty > cp.stock) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + S.cart[k].name + ' (' + cp.stock + ')'); renderPos(); return; }
+      if (real === 'Paid' && cp && cp.stock !== null && cp.stock !== undefined && S.cart[k].qty > cp.stock) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + S.cart[k].name + ' (' + cp.stock + ')'); renderPos(); if (ktWin) { try { ktWin.close(); } catch (e3) {} } return; }
     }
     var o = await api('/orders', 'POST', { order_type: f.otype, table_no: f.otable, customer: f.ocust, phone: f.ophone, address: f.oaddr, payment_method: f.opay || 'Cash', discount: discAmt(), total: cartTotal(), cashier: S.user.username, status: real, delivery_fee: delFee(), delivery_status: (f.otype === 'Delivery' ? 'New' : null) }, 'return=representation');
     var id = o[0].id;
@@ -507,21 +513,22 @@ async function saveOrder(status) {
       renderPos();
       toast(t('تم حفظ الأوردر #', 'Order saved #') + id);
       var full = await api('/orders?id=eq.' + id + '&select=*,order_items(*)');
+      window.lastKitchen = full[0];
       printReceipt(full[0]);
-      kitchenTicket(full[0]);
-      if (kitchenAuto()) printKitchenWindow(full[0], true, 1400);
+      if (kitchenAuto()) printKitchenWindow(full[0], true, 1400, ktWin);
     } else if (onTable) {
       toast(t('تم حفظ الأوردر على ترابيزة ', 'Order saved on table ') + tblNo);
       S.page = 'tables'; render();
-      kitchenTicket({ id: id, order_type: f.otype, table_no: tblNo, customer: f.ocust,
+      window.lastKitchen = { id: id, order_type: f.otype, table_no: tblNo, customer: f.ocust,
         created_at: new Date().toISOString(),
-        order_items: itemRows.map(function (r) { return { product_name: r.product_name, qty: r.qty, size_name: r.size_name, addons_text: r.addons_text }; }) });
-      if (kitchenAuto()) printKitchenWindow(window.lastKitchen, true, 700);
+        order_items: itemRows.map(function (r) { return { product_name: r.product_name, qty: r.qty, size_name: r.size_name, addons_text: r.addons_text }; }) };
+      if (kitchenAuto()) printKitchenWindow(window.lastKitchen, true, 700, ktWin);
     } else {
       renderPos();
       toast(t('تم تعليق الأوردر', 'Order held'));
+      if (ktWin) { try { ktWin.close(); } catch (e5) {} }
     }
-  } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
+  } catch (e) { if (ktWin) { try { ktWin.close(); } catch (e6) {} } alert(t('خطأ: ', 'Error: ') + e.message); }
 }
 
 async function showHeld() {
@@ -1058,7 +1065,7 @@ function showOrder(i) {
        '<button onclick="closeModal()">' + t('إغلاق', 'Close') + '</button></div>';
   openModal(h);
 }
-/* ---------- تذكرة المطبخ (معاينة، من غير طباعة تلقائية) ---------- */
+/* ---------- تذكرة المطبخ: بتطبع تلقائي بعد الحفظ، والمعاينة بس من زرار «تذكرة مطبخ» في تفاصيل الأوردر ---------- */
 function kitchenBody(o) {
   var ar = S.lang === 'ar';
   var typeTxt = o.order_type === 'Dine-in' ? t('صالة', 'Dine-in') : (o.order_type === 'Delivery' ? t('دليفري', 'Delivery') : t('تيك أواي', 'Takeaway'));
@@ -1088,11 +1095,13 @@ function kitchenTicket(o) {
 }
 function kitchenAuto() { return st('kitchen_auto', '1') !== '0'; }
 function printKitchen() { printKitchenWindow(window.lastKitchen, false, 400); }
-function printKitchenWindow(o, quiet, delay) {
-  if (!o) return;
-  var w = window.open('', '_blank', 'width=400,height=700');
+function printKitchenWindow(o, quiet, delay, preWin) {
+  if (!o) { if (preWin) { try { preWin.close(); } catch (e) {} } return; }
+  var w = preWin || null;
+  if (w && w.closed) w = null;
+  if (!w) w = window.open('', '_blank', 'width=400,height=700');
   if (!w) {
-    if (quiet) toast(t('المتصفح منع نافذة التذكرة، اضغط "طباعة التذكرة" في المعاينة', 'The browser blocked the ticket window, tap "Print ticket" in the preview'));
+    if (quiet) toast(t('المتصفح منع نافذة التذكرة. اسمح بالنوافذ المنبثقة، أو افتح التذكرة من تفاصيل الأوردر واطبعها', 'The browser blocked the ticket window. Allow pop-ups, or open the ticket from the order details and print it'));
     else alert(t('اسمح بالنوافذ المنبثقة عشان الطباعة', 'Allow pop-ups to print'));
     return;
   }
@@ -1112,6 +1121,7 @@ function printKitchenWindow(o, quiet, delay) {
     '@page{size:80mm auto;margin:0}' +
     '@media print{*{color:#000!important;background:#fff!important}.kt-hd{background:#fff!important;color:#000!important;border-bottom:2px solid #000}}';
   var html = '<html dir="' + (S.lang === 'ar' ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>#' + o.id + '</title><style>' + css + '</style></head><body><div class="kt">' + kitchenBody(o) + '</div></bo' + 'dy></html>';
+  try { w.document.open(); } catch (e) {}
   w.document.write(html);
   w.document.close(); w.focus();
   setTimeout(function () { try { w.print(); } catch (e) {} }, delay || 400);
