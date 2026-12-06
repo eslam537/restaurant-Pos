@@ -55,7 +55,8 @@ tr.click{cursor:pointer}
 .modal.show{display:flex}
 .modal .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:100%;max-width:760px;max-height:90vh;overflow:auto}
 .kt{max-width:380px;margin:0 auto}
-.kt-hd{background:#0F3D3E;color:#fff;text-align:center;padding:12px;border-radius:12px 12px 0 0;font-weight:bold;letter-spacing:2px}
+.kt-hd{background:#0F3D3E;color:#fff;text-align:center;padding:14px;border-radius:12px 12px 0 0;font-weight:bold;letter-spacing:1px;font-size:20px}
+.kt-note{text-align:center;color:#547879;font-size:12px;margin-top:6px}
 .kt-no{text-align:center;font-size:44px;font-weight:bold;margin:6px 0 2px;color:#0F2D2E}
 .kt-pill{display:block;width:max-content;margin:0 auto 8px;background:#14B8A6;color:#fff;padding:4px 18px;border-radius:20px;font-weight:bold}
 .kt-time{text-align:center;color:#547879;font-size:12px;margin-bottom:10px}
@@ -459,6 +460,7 @@ function chgQty(d) { if (S.sel < 0 || !S.cart[S.sel]) return; S.cart[S.sel].qty 
 function delItem() { if (S.sel < 0) return; S.cart.splice(S.sel, 1); S.sel = -1; S.form = readForm(); renderPos(); }
 
 async function saveOrder(status) {
+  if (S.saving) return;
   if (!S.cart.length) { toast(t('السلة فاضية', 'Cart is empty')); return; }
   var f = readForm(); S.form = f;
   var cap = maxDiscount();
@@ -470,11 +472,12 @@ async function saveOrder(status) {
   var onTable = (f.otype === 'Dine-in' && tblNo !== '');
   // أوردر على ترابيزة: الحفظ العادي بيسيبه مفتوح (Held) لحد ما يتحصّل من شاشة الترابيزات
   var real = (status === 'Paid' && onTable && !S.paying) ? 'Held' : status;
+  S.saving = true;
   /* نافذة التذكرة بتتفتح وقت الضغط نفسه، لأن المتصفح بيمنع أي نافذة تفتح بعد انتظار الشبكة */
   var ktWin = null;
   if (kitchenAuto() && status === 'Paid') {
     try { ktWin = window.open('', '_blank', 'width=400,height=700'); } catch (e0) { ktWin = null; }
-    if (ktWin) { try { ktWin.document.write('<html dir="' + (S.lang === 'ar' ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('تذكرة مطبخ', 'Kitchen ticket') + '</title></head><body style="font-family:Tahoma,Arial,sans-serif;padding:24px;text-align:center;color:#192324;font-size:16px">' + t('جاري تحضير تذكرة المطبخ...', 'Preparing the kitchen ticket...') + '</body></html>'); ktWin.document.close(); } catch (e1) {} }
+    if (ktWin) { try { ktWin.document.write('<html dir="' + (S.lang === 'ar' ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('تذكرة مطبخ', 'Kitchen ticket') + '</title></head><body style="font-family:Tahoma,Arial,sans-serif;padding:28px 20px;text-align:center;color:#192324"><div style="font-size:26px;font-weight:bold;border-top:3px solid #000;border-bottom:3px solid #000;padding:10px 0">' + t('تذكرة مطبخ', 'KITCHEN TICKET') + '</div><div style="font-size:15px;color:#547879;margin-top:14px">' + t('جاري تحضيرها...', 'Preparing...') + '</div></body></html>'); ktWin.document.close(); } catch (e1) {} }
   }
   try {
     await loadProducts();
@@ -529,6 +532,7 @@ async function saveOrder(status) {
       if (ktWin) { try { ktWin.close(); } catch (e5) {} }
     }
   } catch (e) { if (ktWin) { try { ktWin.close(); } catch (e6) {} } alert(t('خطأ: ', 'Error: ') + e.message); }
+  finally { S.saving = false; }
 }
 
 async function showHeld() {
@@ -1079,6 +1083,7 @@ function kitchenBody(o) {
   }).join('');
   var when = o.created_at ? new Date(o.created_at) : new Date();
   return '<div class="kt-hd">' + t('تذكرة مطبخ', 'KITCHEN TICKET') + '</div>' +
+    '<div class="kt-note">' + t('للمطبخ فقط - مش فاتورة', 'Kitchen only - not a receipt') + '</div>' +
     '<div class="kt-no">#' + o.id + '</div>' +
     '<div class="kt-pill">' + typeTxt + tbl + '</div>' +
     '<div class="kt-time">' + esc(when.toLocaleString()) + '</div>' +
@@ -1107,7 +1112,8 @@ function printKitchenWindow(o, quiet, delay, preWin) {
   }
   var css = 'body{margin:0;width:300px;font-family:Tahoma,"Segoe UI",Arial,sans-serif;color:#192324}' +
     '.kt{max-width:300px;margin:0 auto;padding:0 10px 10px}' +
-    '.kt-hd{background:#0F3D3E;color:#fff;text-align:center;padding:12px;font-weight:bold;letter-spacing:2px;margin:0 -10px}' +
+    '.kt-hd{background:#0F3D3E;color:#fff;text-align:center;padding:12px;font-weight:bold;letter-spacing:2px;margin:0 -10px;font-size:21px}' +
+    '.kt-note{text-align:center;font-size:12px;color:#444;margin-top:6px}' +
     '.kt-no{text-align:center;font-size:46px;font-weight:bold;margin:8px 0 2px}' +
     '.kt-pill{display:block;width:max-content;margin:0 auto 8px;border:2px solid #000;border-radius:20px;padding:3px 16px;font-weight:bold}' +
     '.kt-time{text-align:center;font-size:12px;color:#444;margin-bottom:8px}' +
@@ -1119,8 +1125,8 @@ function printKitchenWindow(o, quiet, delay, preWin) {
     '.kt-ex{font-size:14px;font-weight:normal;margin-top:2px}' +
     '.kt-ft{text-align:center;font-size:12px;margin-top:6px}' +
     '@page{size:80mm auto;margin:0}' +
-    '@media print{*{color:#000!important;background:#fff!important}.kt-hd{background:#fff!important;color:#000!important;border-bottom:2px solid #000}}';
-  var html = '<html dir="' + (S.lang === 'ar' ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>#' + o.id + '</title><style>' + css + '</style></head><body><div class="kt">' + kitchenBody(o) + '</div></bo' + 'dy></html>';
+    '@media print{*{color:#000!important;background:#fff!important}.kt-hd{background:#fff!important;color:#000!important;border-top:3px solid #000;border-bottom:3px solid #000;padding:8px 0;font-size:22px;letter-spacing:0;margin:0}.kt-note{font-size:11px}}';
+  var html = '<html dir="' + (S.lang === 'ar' ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('تذكرة مطبخ #', 'Kitchen ticket #') + o.id + '</title><style>' + css + '</style></head><body><div class="kt">' + kitchenBody(o) + '</div></bo' + 'dy></html>';
   try { w.document.open(); } catch (e) {}
   w.document.write(html);
   w.document.close(); w.focus();
@@ -1184,7 +1190,7 @@ function printReceipt(o) {
     '.tot{border-top:2px solid #000;border-bottom:2px solid #000;border-radius:0}.tot b{font-size:16px}' +
     '.wrap{padding:0 4px}hr{border-top:1px dashed #000}' +
     '.it{border-bottom:1px solid #000}}';
-  var html = '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>#' + o.id + '</title><style>' + css + '</style></head><body>' +
+  var html = '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('فاتورة #', 'Receipt #') + o.id + '</title><style>' + css + '</style></head><body>' +
     '<div class="hd"><h2>' + esc(st('rest_name', 'Restaurant POS')) + '</h2>' +
     (st('rest_address') ? '<div style="font-size:12px;margin-top:2px">' + esc(st('rest_address')) + '</div>' : '') +
     (st('rest_phone') ? '<div style="font-size:12px">' + esc(st('rest_phone')) + '</div>' : '') + '</div>' +
