@@ -1075,7 +1075,14 @@ async function renderSettings() {
     '<label style="display:flex;align-items:center;gap:10px;margin:14px 0 0;cursor:pointer">' +
     '<input type="checkbox" id="stRc" style="width:20px;height:20px;margin:0;flex:0 0 auto"' + (receiptAuto() ? ' checked' : '') + '>' +
     '<span style="font-size:14px;color:var(--txt)">' + t('طباعة فاتورة العميل تلقائيًا', 'Print the customer receipt automatically') + '</span></label>' +
+    '<label style="display:flex;align-items:center;gap:10px;margin:14px 0 0;cursor:pointer">' +
+    '<input type="checkbox" id="stSh" style="width:20px;height:20px;margin:0;flex:0 0 auto"' + (shiftAuto() ? ' checked' : '') + '>' +
+    '<span style="font-size:14px;color:var(--txt)">' + t('طباعة تقرير الوردية عند القفل', 'Print the shift report when a shift closes') + '</span></label>' +
+    '<p style="color:var(--mut);font-size:12px;margin-top:6px">' +
+    t('أول ما تقفل الوردية، تقريرها بيطلع على الطابعة لوحده: المبيعات، الكاش المتوقع، والفرق.',
+      'As soon as a shift closes, its report prints by itself: sales, expected cash and the difference.') + '</p>' +
     '<button style="width:100%;margin-top:10px;padding:11px" onclick="printKitchenTest()">' + t('طباعة تجريبية لتذكرة المطبخ', 'Test print the kitchen ticket') + '</button>' +
+    '<button style="width:100%;margin-top:8px;padding:11px" onclick="printShiftTest()">' + t('طباعة تجريبية لتقرير الوردية', 'Test print the shift report') + '</button>' +
     '<button class="b-green" style="width:100%;margin-top:14px;padding:12px" onclick="saveSettings()">' + t('حفظ الإعدادات', 'Save settings') + '</button>' +
     '<p style="color:var(--mut);font-size:12px;margin-top:14px">' +
     t('الضريبة والخدمة بتتحسب كجزء من السعر (السعر شامل) وبتظهر في الفاتورة تحت الإجمالي، والإجمالي نفسه ما بيتغيرش.',
@@ -1107,7 +1114,8 @@ async function saveSettings() {
     { k: 'rest_service', v: val('stSrv') || '0' },
     { k: 'max_discount_cashier', v: val('stMaxDisc') },
     { k: 'kitchen_auto', v: (function () { var c = document.getElementById('stKt'); return (c && c.checked) ? '1' : '0'; })() },
-    { k: 'receipt_auto', v: (function () { var c = document.getElementById('stRc'); return (c && c.checked) ? '1' : '0'; })() }
+    { k: 'receipt_auto', v: (function () { var c = document.getElementById('stRc'); return (c && c.checked) ? '1' : '0'; })() },
+    { k: 'shift_auto', v: (function () { var c = document.getElementById('stSh'); return (c && c.checked) ? '1' : '0'; })() }
   ];
   try {
     await api('/settings', 'POST', rows, 'resolution=merge-duplicates,return=minimal');
@@ -1329,6 +1337,7 @@ function kitchenTicket(o) {
 }
 function kitchenAuto() { return st('kitchen_auto', '1') !== '0'; }
 function receiptAuto() { return st('receipt_auto', '1') !== '0'; }
+function shiftAuto() { return st('shift_auto', '1') !== '0'; }
 function printKitchen() { printKitchenWindow(window.lastKitchen, false, 400); }
 /* ---------- الطباعة (v42): iframe مخفي بدل نافذة منبثقة ---------- */
 function printFrameDoc(html, quiet, delay) {
@@ -1642,9 +1651,7 @@ function fmtDT(x) { var d = (x instanceof Date) ? x : new Date(x); var p = funct
 function shiftMins(a, b) { var m = Math.max(0, Math.round((b - a) / 60000)); var h = Math.floor(m / 60), r = m % 60; return h + ':' + (r < 10 ? '0' : '') + r; }
 
 /* تقرير الوردية - معاينة في نافذة مستقلة بنفس أسلوب الفاتورة */
-function shiftReport(sh, d, counted, closedAt) {
-  var w = window.open('', '_blank', 'width=420,height=780');
-  if (!w) { alert(t('اسمح بالنوافذ المنبثقة عشان المعاينة', 'Allow pop-ups to preview')); return; }
+function shiftReportHtml(sh, d, counted, closedAt) {
   var ar = S.lang === 'ar';
   var start = new Date(sh.opened_at), end = closedAt ? new Date(closedAt) : new Date();
   var hasCount = (counted !== null && counted !== undefined && !isNaN(counted));
@@ -1695,9 +1702,15 @@ function shiftReport(sh, d, counted, closedAt) {
     '<div class="big"><div class="k">' + t('اللي هيدخله (الفعلي)', 'COUNTED CASH') + '</div><div class="v">' + (hasCount ? money(counted) : '—') + '</div></div>' +
     '<div class="r" style="font-size:16px;margin-top:6px"><span class="l">' + t('الفرق', 'DIFFERENCE') + '</span><b style="color:' + diffColor + '">' + diffTxt + '</b></div>' +
     '<div class="ft">' + t('اتعمل في ', 'Generated ') + '<span dir="ltr">' + fmtDT(new Date()) + '</span></div></div>' +
-    '<div class="btns"><button onclick="window.print()" style="padding:10px 22px;border-radius:8px;border:1px solid #14B8A6;background:#14B8A6;color:#fff;font-size:15px">' + t('طباعة', 'Print') + '</button></div>' +
     '</body></html>';
-  w.document.write(html); w.document.close(); w.focus();
+  return html;
+}
+function shiftReport(sh, d, counted, closedAt) { printFrameDoc(shiftReportHtml(sh, d, counted, closedAt), true, 300); }
+function printShiftTest() {
+  var now = new Date();
+  var d = { count: 6, sales: 1240, visa: 430, cash: 810, disc: 35, cashCount: 4, visaCount: 2,
+    types: { 'Dine-in': 900, Takeaway: 220, Delivery: 120 }, opened: 500, exp: 60, expCount: 2, expected: 1250 };
+  shiftReport({ id: 0, cashier: (S.user ? S.user.username : ''), opened_at: new Date(now.getTime() - 5 * 3600 * 1000).toISOString() }, d, 1240, now.toISOString());
 }
 function previewShift() {
   var c = window.curShift; if (!c) return;
@@ -1746,7 +1759,7 @@ async function renderShift() {
       row(t('الكاش المفروض يكون موجود', 'Expected cash'), money(d.expected)) +
       '<label>' + t('الفلوس الفعلية في الدرج (عدّها)', 'Actual cash counted in the drawer') + '</label><input id="shcash" type="number" min="0" step="0.01" inputmode="decimal" oninput="shiftDiff()">' +
       '<div id="shdiff" style="font-weight:bold;margin-top:8px;min-height:22px"></div>' +
-      '<button class="b-blue" style="width:100%;margin-top:10px;padding:14px" onclick="previewShift()">' + t('معاينة تقرير الوردية', 'Preview shift report') + '</button>' +
+      '<button class="b-blue" style="width:100%;margin-top:10px;padding:14px" onclick="previewShift()">' + t('طباعة تقرير الوردية', 'Print shift report') + '</button>' +
       '<button class="b-red" style="width:100%;margin-top:8px;padding:14px" onclick="closeShift()">' + t('قفل الوردية', 'Close shift') + '</button>';
   }
   el.innerHTML = h + '</div>';
@@ -1769,11 +1782,13 @@ async function closeShift() {
   var v = parseFloat(document.getElementById('shcash').value), d = c.d;
   if (isNaN(v) || v < 0) { toast(t('اكتب مبلغ صحيح', 'Enter a valid amount')); return; }
   try {
-    await api('/shifts?id=eq.' + c.sh.id, 'PATCH', { closed_at: new Date().toISOString(), closing_cash: v, expected_cash: d.expected, total_sales: d.sales, orders_count: d.count });
+    var closedIso = new Date().toISOString();
+    await api('/shifts?id=eq.' + c.sh.id, 'PATCH', { closed_at: closedIso, closing_cash: v, expected_cash: d.expected, total_sales: d.sales, orders_count: d.count });
     var x = v - d.expected;
+    if (shiftAuto()) shiftReport(c.sh, d, v, closedIso);
     openModal('<h3 style="margin-bottom:10px">' + t('ملخص الوردية', 'Shift summary') + '</h3>' +
       '<div class="dm" style="line-height:2">' + t('عدد الأوردرات: ', 'Orders: ') + d.count + '<br>' + t('المبيعات: ', 'Sales: ') + money(d.sales) + '<br>' + t('فيزا: ', 'Visa: ') + money(d.visa) + ' &nbsp; ' + t('كاش: ', 'Cash: ') + money(d.cash) + '<br>' + t('الخصومات: ', 'Discounts: ') + money(d.disc) + '<br>' + t('المصروفات: ', 'Expenses: ') + money(d.exp) + '<br>' + t('فلوس أول الوردية: ', 'Opening cash: ') + money(d.opened) + '<br>' + t('المفروض في الدرج: ', 'Expected cash: ') + money(d.expected) + '<br>' + t('الفعلي: ', 'Counted: ') + money(v) + '<br><b>' + t('الفرق: ', 'Difference: ') + (x > 0 ? '+' : '') + money(x) + '</b></div>' +
-      '<button class="b-blue" style="margin-top:12px;width:100%;padding:12px" onclick="closeModal();shiftReport(window.curShift.sh, window.curShift.d, ' + v + ', new Date().toISOString())">' + t('معاينة / طباعة تقرير الوردية', 'Preview / print shift report') + '</button>' +
+      '<button class="b-blue" style="margin-top:12px;width:100%;padding:12px" onclick="closeModal();shiftReport(window.curShift.sh, window.curShift.d, ' + v + ', new Date().toISOString())">' + t('طباعة تقرير الوردية', 'Print shift report') + '</button>' +
       '<button class="b-amber" style="margin-top:8px;width:100%" onclick="closeModal();renderShift()">OK</button>');
   } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
 }
