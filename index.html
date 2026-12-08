@@ -288,6 +288,17 @@ var S = { lang: localStorage.getItem('lang') || 'ar', user: null, pass: null, ra
 function t(ar, en) { return S.lang === 'ar' ? ar : en; }
 function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function money(n) { return Number(n).toFixed(2); }
+/* ---------- البيع بالكيلو (v44) ---------- */
+function isW(it) { return !!(it && (it.weight || it.is_weight)); }
+function wRound(n, d) { var f = Math.pow(10, (d === undefined ? 3 : d)); return Math.round((Number(n) || 0) * f) / f; }
+function kgTxt(w) { return String(wRound(w, 3)); }
+function qtyTxt(it) { return isW(it) ? (kgTxt(it.qty) + t(' كجم', ' kg')) : String(it.qty); }
+function lineTotal(price, qty) { return wRound((Number(price) || 0) * (Number(qty) || 0), 2); }
+function stockTxt(p, v) {
+  var x = (v === undefined ? (p ? p.stock : null) : v);
+  if (x === null || x === undefined) return '-';
+  return kgTxt(x) + (p && p.sold_by_weight ? t(' كجم', ' kg') : '');
+}
 function pname(p) { return (S.lang === 'ar' && p.name_ar) ? p.name_ar : p.name; }
 function catName(c) { var m = { Drink: ['مشروبات', 'Drinks'], Main: ['أكل رئيسي', 'Main'], Side: ['مقبلات', 'Sides'] }; return m[c] ? t(m[c][0], m[c][1]) : c; }
 /* أقسام المنتجات بتيجي من CFG.CATS - لو مفيش، بنرجع للأقسام القديمة */
@@ -338,9 +349,11 @@ function logout() { stopPolling(); S.user = null; S.pass = null; S.cart = []; re
 
 var PROD_SEL = 'id,name,name_ar,category,price,stock,min_stock';
 async function loadProducts() {
-  /* الأعمدة الجديدة محتاجة site_v41_expiry_supabase.sql — لو الملف مش متشغل بنرجع للقراءة القديمة */
-  try { S.products = await api('/products?select=' + PROD_SEL + ',prod_date,expiry_days&order=id'); S.expiryOk = true; }
-  catch (e) { S.products = await api('/products?select=' + PROD_SEL + '&order=id'); S.expiryOk = false; }
+  /* أعمدة v41 (الصلاحية) و v44 (البيع بالكيلو) محتاجة ملفات SQL — لو مش متشغلة بنقرا اللي موجود */
+  try { S.products = await api('/products?select=' + PROD_SEL + ',prod_date,expiry_days,sold_by_weight&order=id'); S.expiryOk = true; return; } catch (e1) {}
+  try { S.products = await api('/products?select=' + PROD_SEL + ',prod_date,expiry_days&order=id'); S.expiryOk = true; return; } catch (e2) {}
+  try { S.products = await api('/products?select=' + PROD_SEL + ',sold_by_weight&order=id'); S.expiryOk = false; return; } catch (e3) {}
+  S.products = await api('/products?select=' + PROD_SEL + '&order=id'); S.expiryOk = false;
 }
 /* ---------- الصلاحية (v41) ---------- */
 function expDate(p) {
@@ -543,8 +556,8 @@ function renderPos() {
   S.products.filter(function (p) { return S.cat === 'all' || p.category === S.cat; }).forEach(function (p) {
     var tr = (p.stock !== null && p.stock !== undefined), out = tr && p.stock <= 0, low = tr && !out && p.stock <= (p.min_stock == null ? 5 : p.min_stock);
     var ei = S.expiryOk ? expInfo(p) : null;
-    h += '<div class="tile" style="' + (out ? 'opacity:.45;cursor:not-allowed' : '') + '" onclick="addItem(' + p.id + ')"><div class="n">' + esc(pname(p)) + '</div><div class="p">' + money(p.price) + '</div>' +
-      (tr ? '<div style="font-size:12px;margin-top:6px;color:' + (out || low ? '#E11D48' : 'var(--mut)') + '">' + (out ? t('خلص', 'Sold out') : t('المتاح: ', 'In stock: ') + p.stock) + '</div>' : '') +
+    h += '<div class="tile" style="' + (out ? 'opacity:.45;cursor:not-allowed' : '') + '" onclick="addItem(' + p.id + ')"><div class="n">' + esc(pname(p)) + '</div><div class="p">' + money(p.price) + (p.sold_by_weight ? ' <span style="font-size:11px;font-weight:normal;color:var(--mut)">/ ' + t('كجم', 'kg') + '</span>' : '') + '</div>' +
+      (tr ? '<div style="font-size:12px;margin-top:6px;color:' + (out || low ? '#E11D48' : 'var(--mut)') + '">' + (out ? t('خلص', 'Sold out') : t('المتاح: ', 'In stock: ') + stockTxt(p)) + '</div>' : '') +
       (ei && ei.n !== null && ei.cls !== 'ok' ? '<div style="margin-top:6px"><span class="pill ' + ei.cls + '">' + esc(ei.txt) + '</span></div>' : '') + '</div>';
   });
   h += '</div></div><div class="panel"><table><tr><th>' + t('الصنف', 'Item') + '</th><th>' + t('السعر', 'Price') + '</th><th>' + t('الكمية', 'Qty') + '</th><th>' + t('الإجمالي', 'Total') + '</th></tr>';
@@ -555,7 +568,7 @@ function renderPos() {
     h += '<tr class="click ' + (i === S.sel ? 'sel' : '') + '" onclick="S.sel=' + i + ';renderPos()"><td>' +
          esc(S.lang === 'ar' && c.name_ar ? c.name_ar : c.name) +
          (sub.length ? '<div class="sub2">' + esc(sub.join(' \u00b7 ')) + '</div>' : '') +
-         '</td><td>' + money(c.price) + '</td><td>' + c.qty + '</td><td>' + money(c.price * c.qty) + '</td></tr>';
+         '</td><td>' + money(c.price) + (c.weight ? '<div class="sub2">' + t('للكيلو', 'per kg') + '</div>' : '') + '</td><td>' + qtyTxt(c) + '</td><td>' + money(lineTotal(c.price, c.qty)) + '</td></tr>';
   });
   h += '</table><div class="row"><button onclick="chgQty(1)">+</button><button onclick="chgQty(-1)">-</button><button class="b-red" onclick="delItem()">' + t('احذف صنف', 'Remove') + '</button></div>' +
        '<div class="total">' + t('الإجمالي: ', 'Total: ') + money(cartTotal()) + '</div>' +
@@ -576,7 +589,7 @@ function renderPos() {
   if (S.form) { ['otype', 'otable', 'ocust', 'ophone', 'oaddr', 'opay', 'odisc', 'odt'].forEach(function (k) { var el = document.getElementById(k); if (el) el.value = S.form[k] || el.value; }); }
 }
 function delFee() { return (S.form && S.form.otype === 'Delivery') ? (Number(S.form.ofee) || 0) : 0; }
-function itemsSum() { return S.cart.reduce(function (a, c) { return a + c.price * c.qty; }, 0); }
+function itemsSum() { return S.cart.reduce(function (a, c) { return a + lineTotal(c.price, c.qty); }, 0); }
 function discAmt() {
   var f = S.form || {}, sub = itemsSum(), v = Number(f.odisc) || 0;
   if (v <= 0) return 0;
@@ -601,6 +614,7 @@ function addItem(id) {
   if (!p) return;
   if (S.expiryOk && expDanger(p)) { if (!confirm(t('الصلاحية خلصت على الصنف ده. تحبه يتضاف برضه؟', 'This item is past its expiry date. Add it anyway?'))) return; }
   else if (S.expiryOk && expSoon(p)) { toast(t('تنبيه: ', 'Heads up: ') + pname(p) + ' ' + expInfo(p).txt); }
+  if (p.sold_by_weight) { S.pick = { pid: p.id, sizeId: null, on: {}, qty: 0.5, weight: true }; renderPick(); return; }
   var sizes = S.sizes[p.id] || [];
   var ads = (S.addonsMap[p.id] || []).map(function (aid) { return S.addonList.find(function (a) { return a.id === aid; }); }).filter(Boolean);
   if (!sizes.length && !ads.length) {
@@ -613,15 +627,18 @@ function addItem(id) {
 
 /* بتحسب سعر الوحدة (سعر الصنف + فرق الحجم + الإضافات) وبتضيف السطر للسلة */
 function pushCart(p, size, addons, qty) {
-  var extra = (size ? Number(size.extra_price) : 0) + addons.reduce(function (a, x) { return a + Number(x.price); }, 0);
+  var isWeight = !!p.sold_by_weight;
+  var q = isWeight ? wRound(qty, 3) : Math.max(1, Math.round(Number(qty) || 1));
+  if (isWeight && !(q > 0)) { toast(t('الوزن لازم يكون أكبر من صفر', 'Weight must be more than zero')); return false; }
+  var extra = isWeight ? 0 : ((size ? Number(size.extra_price) : 0) + addons.reduce(function (a, x) { return a + Number(x.price); }, 0));
   var unit = Math.round((Number(p.price) + extra) * 100) / 100;
   var key = p.name + '|' + (size ? size.name : '') + '|' + addons.map(function (x) { return x.name; }).sort().join('+');
-  var already = S.cart.filter(function (c) { return c.name === p.name; }).reduce(function (a, c) { return a + c.qty; }, 0);
-  if (p.stock !== null && p.stock !== undefined && already + qty > p.stock) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + pname(p)); return false; }
+  var already = S.cart.filter(function (c) { return c.name === p.name; }).reduce(function (a, c) { return a + Number(c.qty); }, 0);
+  if (p.stock !== null && p.stock !== undefined && wRound(already + q, 3) > Number(p.stock)) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + pname(p)); return false; }
   var cur = S.cart.find(function (c) { return c.key === key; });
-  if (cur) cur.qty += qty;
+  if (cur) cur.qty = wRound(Number(cur.qty) + q, 3);
   else S.cart.push({
-    key: key, name: p.name, name_ar: p.name_ar, price: unit, qty: qty,
+    key: key, name: p.name, name_ar: p.name_ar, price: unit, qty: q, weight: isWeight,
     size: size ? size.name : '', size_ar: (size && size.name_ar) ? size.name_ar : '',
     addons: addons.map(function (x) { return { name: x.name, name_ar: x.name_ar || '', price: Number(x.price) }; })
   });
@@ -647,7 +664,21 @@ function renderPick() {
   var k = S.pick, p = S.products.find(function (x) { return x.id === k.pid; });
   var sizes = S.sizes[p.id] || [];
   var ads = (S.addonsMap[p.id] || []).map(function (id) { return S.addonList.find(function (a) { return a.id === id; }); }).filter(Boolean);
-  var h = '<h3>' + esc(pname(p)) + ' &middot; ' + money(p.price) + '</h3>';
+  var h = '<h3>' + esc(pname(p)) + ' &middot; ' + money(p.price) + (p.sold_by_weight ? ' / ' + t('كجم', 'kg') : '') + '</h3>';
+  if (p.sold_by_weight) {
+    var wq = Number(k.qty) || 0.5;
+    var wopts = [[0.25, t('ربع كيلو', '1/4 kg')], [0.5, t('نص كيلو', '1/2 kg')], [0.75, t('تلاتة أرباع', '3/4 kg')], [1, t('كيلو', '1 kg')], [1.5, '1.5 ' + t('كجم', 'kg')], [2, '2 ' + t('كجم', 'kg')]];
+    h += '<div class="sub2">' + t('الوزن', 'Weight') + '</div><div class="opt">';
+    wopts.forEach(function (o) {
+      var on = Math.abs(wq - o[0]) < 0.0005;
+      h += '<label class="o ' + (on ? 'on' : '') + '"><input type="radio" name="wt" ' + (on ? 'checked' : '') + ' onchange="pickWeight(' + o[0] + ',1)">' + o[1] + '</label>';
+    });
+    h += '</div><label>' + t('وزن تاني (كجم)', 'Another weight (kg)') + '</label><input id="pkw" type="number" step="0.05" min="0.05" inputmode="decimal" value="' + wq + '" oninput="pickWeight(this.value)">' +
+      '<div class="qty"><b id="pkwv">' + kgTxt(wq) + t(' كجم', ' kg') + '</b><span style="margin-inline-start:auto;font-size:19px;font-weight:bold;color:var(--green)" id="pktot">' + money(lineTotal(pickUnit(), wq)) + '</span></div>' +
+      '<div class="row"><button class="b-green" onclick="confirmPick()">' + t('أضف للطلب', 'Add to order') + '</button>' +
+      '<button onclick="closeModal()">' + t('إلغاء', 'Cancel') + '</button></div>';
+    openModal(h); return;
+  }
   if (sizes.length) {
     h += '<div class="sub2">' + t('الحجم', 'Size') + '</div><div class="opt">';
     sizes.forEach(function (s) {
@@ -674,7 +705,20 @@ function renderPick() {
        '<button onclick="closeModal()">' + t('إلغاء', 'Cancel') + '</button></div>';
   openModal(h);
 }
-function pickQty(d) { S.pick.qty += d; if (S.pick.qty < 1) S.pick.qty = 1; renderPick(); }
+function pickQty(d) {
+  if (S.pick && S.pick.weight) { S.pick.qty = wRound(Math.max(0.05, Number(S.pick.qty) + d * 0.25), 3); renderPick(); return; }
+  S.pick.qty += d; if (S.pick.qty < 1) S.pick.qty = 1; renderPick();
+}
+/* الوزن: من الأزرار بنعيد رسم الشاشة، ومن الخانة بنحدّث الإجمالي بس عشان ما يتقفلش المؤشر */
+function pickWeight(v, full) {
+  var w = wRound(parseFloat(v), 3);
+  if (!(w > 0)) return;
+  S.pick.qty = w;
+  if (full) { renderPick(); return; }
+  var tot = document.getElementById('pktot'), lab = document.getElementById('pkwv');
+  if (tot) tot.textContent = money(lineTotal(pickUnit(), w));
+  if (lab) lab.textContent = kgTxt(w) + t(' كجم', ' kg');
+}
 function confirmPick() {
   var p = S.products.find(function (x) { return x.id === S.pick.pid; });
   if (pushCart(p, pickSize(), pickAddons(), S.pick.qty)) {
@@ -693,7 +737,21 @@ function readForm() {
   /* الخانات المخفية مش بتتبعت: الترابيزة للصالة بس، وبيانات العميل والتوصيل للدليفري بس */
   return { otype: o, otable: dn ? g('otable') : '', ocust: d ? g('ocust') : '', ophone: d ? g('ophone') : '', oaddr: d ? g('oaddr') : '', ofee: d ? g('ofee') : '', opay: g('opay'), odisc: g('odisc'), odt: g('odt') };
 }
-function chgQty(d) { if (S.sel < 0 || !S.cart[S.sel]) return; S.cart[S.sel].qty += d; if (S.cart[S.sel].qty < 1) { S.cart.splice(S.sel, 1); S.sel = -1; } S.form = readForm(); renderPos(); }
+function chgQty(d) {
+  if (S.sel < 0 || !S.cart[S.sel]) return;
+  var c = S.cart[S.sel];
+  if (c.weight) {
+    var nq = wRound(Number(c.qty) + d * 0.25, 3);
+    var pr = S.products.find(function (x) { return x.name === c.name; });
+    if (nq <= 0) { S.cart.splice(S.sel, 1); S.sel = -1; S.form = readForm(); renderPos(); return; }
+    if (pr && pr.stock !== null && pr.stock !== undefined && nq > Number(pr.stock)) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + pname(pr)); return; }
+    c.qty = nq;
+  } else {
+    c.qty += d;
+    if (c.qty < 1) { S.cart.splice(S.sel, 1); S.sel = -1; }
+  }
+  S.form = readForm(); renderPos();
+}
 function delItem() { if (S.sel < 0) return; S.cart.splice(S.sel, 1); S.sel = -1; S.form = readForm(); renderPos(); }
 
 async function saveOrder(status) {
@@ -714,29 +772,30 @@ async function saveOrder(status) {
     await loadProducts();
     for (var k = 0; k < S.cart.length; k++) {
       var cp = S.products.find(function (x) { return x.name === S.cart[k].name; });
-      if (real === 'Paid' && cp && cp.stock !== null && cp.stock !== undefined && S.cart[k].qty > cp.stock) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + S.cart[k].name + ' (' + cp.stock + ')'); renderPos(); return; }
+      if (real === 'Paid' && cp && cp.stock !== null && cp.stock !== undefined && Number(S.cart[k].qty) > Number(cp.stock)) { toast(t('المخزون مش كفاية: ', 'Not enough stock: ') + S.cart[k].name + ' (' + stockTxt(cp) + ')'); renderPos(); return; }
     }
     var o = await api('/orders', 'POST', { order_type: f.otype, table_no: f.otable, customer: f.ocust, phone: f.ophone, address: f.oaddr, payment_method: f.opay || 'Cash', discount: discAmt(), total: cartTotal(), cashier: S.user.username, status: real, delivery_fee: delFee(), delivery_status: (f.otype === 'Delivery' ? 'New' : null) }, 'return=representation');
     var id = o[0].id;
     if (real === 'Paid' && f.otype === 'Delivery' && (f.ophone || '').trim()) { try { await api('/customers', 'POST', { phone: f.ophone.trim(), name: f.ocust, address: f.oaddr, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal'); } catch (e2) {} }
     var itemRows = S.cart.map(function (c) {
-      return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty,
+      return { order_id: id, product_name: c.name, qty: (c.weight ? wRound(c.qty, 3) : c.qty), price: c.price, sub_total: lineTotal(c.price, c.qty),
+               is_weight: !!c.weight,
                size_name: c.size || null,
                addons_text: (c.addons || []).map(function (a) { return a.name; }).join(', ') || null };
     });
     try { await api('/order_items', 'POST', itemRows); }
     catch (eItems) {
       // لو أعمدة الحجم/الإضافات لسه مش مضافة في سوبابيز، بنحفظ الأصناف لوحدها
-      await api('/order_items', 'POST', S.cart.map(function (c) { return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty }; }));
+      await api('/order_items', 'POST', S.cart.map(function (c) { return { order_id: id, product_name: c.name, qty: (c.weight ? wRound(c.qty, 3) : c.qty), price: c.price, sub_total: lineTotal(c.price, c.qty) }; }));
     }
     if (real === 'Paid') {
       var lows = [];
       for (var j = 0; j < S.cart.length; j++) {
         var sp = S.products.find(function (x) { return x.name === S.cart[j].name; });
         if (sp && sp.stock !== null && sp.stock !== undefined) {
-          var ns = sp.stock - S.cart[j].qty;
+          var ns = wRound(Number(sp.stock) - Number(S.cart[j].qty), 3);
           await api('/products?id=eq.' + sp.id, 'PATCH', { stock: ns });
-          if (ns <= (sp.min_stock == null ? 5 : sp.min_stock)) lows.push(sp.name + ': ' + ns);
+          if (ns <= (sp.min_stock == null ? 5 : Number(sp.min_stock))) lows.push(sp.name + ': ' + stockTxt(sp, ns));
         }
       }
       if (lows.length) setTimeout(function () { alert(t('تنبيه: مخزون قليل\n', 'Low stock warning\n') + lows.join('\n')); }, 400);
@@ -779,7 +838,7 @@ async function resumeOrder(o) {
     var p = S.products.find(function (x) { return x.name === it.product_name; });
     var ads = (it.addons_text || '').split(',').map(function (s) { return { name: s.trim(), name_ar: '', price: 0 }; }).filter(function (a) { return a.name; });
     return { key: it.product_name + '|' + (it.size_name || '') + '|' + (it.addons_text || ''),
-             name: it.product_name, name_ar: p ? p.name_ar : '', price: Number(it.price), qty: it.qty,
+             name: it.product_name, name_ar: p ? p.name_ar : '', price: Number(it.price), qty: it.qty, weight: !!it.is_weight,
              size: it.size_name || '', size_ar: '', addons: ads };
   });
   S.form = { otype: o.order_type, otable: o.table_no, ocust: o.customer, ophone: o.phone, oaddr: o.address, ofee: o.delivery_fee || '', opay: o.payment_method || 'Cash', odisc: Number(o.discount) || '', odt: 'EGP' };
@@ -1143,7 +1202,7 @@ async function saveSettings() {
 var BK = [
   { t: 'settings',       q: 'select=*',                                          o: 'k' },
   { t: 'tables',         q: 'select=*',                                          o: 'table_no' },
-  { t: 'products',       q: 'select=id,name,name_ar,category,price,stock,min_stock', o: 'id', cost: true },
+  { t: 'products',       q: 'select=id,name,name_ar,category,price,stock,min_stock,sold_by_weight', o: 'id', cost: true },
   { t: 'product_sizes',  q: 'select=*',                                          o: 'id' },
   { t: 'addons',         q: 'select=*',                                          o: 'id' },
   { t: 'product_addons', q: 'select=*',                                          o: 'product_id' },
@@ -1431,7 +1490,7 @@ async function delOrder(i) {
     for (var k = 0; k < (o.order_items || []).length; k++) {
       var it = o.order_items[k];
       var p = S.products.find(function (x) { return x.name === it.product_name; });
-      if (p && p.stock !== null && p.stock !== undefined) { try { await api('/products?id=eq.' + p.id, 'PATCH', { stock: Number(p.stock) + Number(it.qty) }); } catch (e1) {} }
+      if (p && p.stock !== null && p.stock !== undefined) { try { await api('/products?id=eq.' + p.id, 'PATCH', { stock: wRound(Number(p.stock) + Number(it.qty), 3) }); } catch (e1) {} }
     }
     try { await api('/rpc/order_delete', 'POST', { p_username: S.user.username, p_password: S.pass, p_order_id: o.id }); }
     catch (e0) {
@@ -1458,7 +1517,7 @@ function showOrder(i) {
     var ex = [it.size_name ? it.size_name : '', it.addons_text ? it.addons_text : ''].filter(Boolean).join(' \u00b7 ');
     h += '<tr><td>' + esc(S.lang === 'ar' && p && p.name_ar ? p.name_ar : it.product_name) +
          (ex ? '<div class="sub2">' + esc(ex) + '</div>' : '') +
-         '</td><td>' + it.qty + '</td><td>' + money(it.price) + '</td><td>' + money(it.sub_total) + '</td></tr>';
+         '</td><td>' + qtyTxt(it) + '</td><td>' + money(it.price) + (isW(it) ? '<div class="sub2">' + t('للكيلو', 'per kg') + '</div>' : '') + '</td><td>' + money(it.sub_total) + '</td></tr>';
   });
   h += '</table><div class="total">' + money(o.total) + '</div><div class="row"><button class="b-green" onclick="printReceipt(window.orderList[' + i + '])">' + t('طباعة الأوردر', 'Print order') + '</button>' +
        '<button onclick="kitchenTicket(window.orderList[' + i + '])">' + t('تذكرة مطبخ', 'Kitchen ticket') + '</button>' +
@@ -1475,7 +1534,8 @@ function kitchenBody(o) {
     var p = S.products.find(function (x) { return x.name === it.product_name; });
     var nm = (ar && p && p.name_ar) ? p.name_ar : it.product_name;
     var ex = [it.size_name ? it.size_name : '', it.addons_text ? it.addons_text : ''].filter(Boolean).join(' \u00b7 ');
-    return '<div class="kt-it"><div class="kt-q">' + (Number(it.qty) || 1) + '\u00d7</div><div class="kt-n">' + esc(nm) +
+    var wq = isW(it);
+    return '<div class="kt-it"><div class="kt-q"' + (wq ? ' style="min-width:78px"' : '') + '>' + (wq ? kgTxt(it.qty) + t(' كجم', ' kg') : ((Number(it.qty) || 1) + '\u00d7')) + '</div><div class="kt-n">' + esc(nm) +
            (ex ? '<div class="kt-ex">' + esc(ex) + '</div>' : '') + '</div></div>';
   }).join('');
   var when = o.created_at ? new Date(o.created_at) : new Date();
@@ -1571,7 +1631,7 @@ function printReceipt(o) {
     var ex = [it.size_name ? it.size_name : '', it.addons_text ? it.addons_text : ''].filter(Boolean).join(' \u00b7 ');
     return '<div class="it"><div class="in">' + esc(nm) + '</div>' +
            (ex ? '<div style="font-size:11px;color:#6e787a">' + esc(ex) + '</div>' : '') +
-           '<div class="r"><span class="l">' + q + ' &times; ' + money(unit) + '</span><b>' + money(it.sub_total) + '</b></div></div>';
+           '<div class="r"><span class="l">' + (isW(it) ? (kgTxt(it.qty) + ' ' + t('كجم', 'kg') + ' &times; ' + money(unit)) : (q + ' &times; ' + money(unit))) + '</span><b>' + money(it.sub_total) + '</b></div></div>';
   }).join('');
   var dsc = Number(o.discount) || 0;
   var subRow = dsc > 0 ? '<div class="r" style="margin-top:6px"><span class="l">' + t('المجموع', 'Subtotal') + '</span><b>' + money((o.order_items || []).reduce(function (a, it) { return a + Number(it.sub_total); }, 0)) + '</b></div><div class="r" style="color:#E11D48"><span>' + t('خصم', 'Discount') + '</span><b>-' + money(dsc) + '</b></div>' : '';
@@ -1694,7 +1754,7 @@ async function renderKitchen() {
     var h = '<div style="color:var(--mut);margin-bottom:10px">' + t('جديد: ', 'New: ') + nn + ' | ' + t('بيتحدّث تلقائي كل 5 ثواني', 'Auto-refreshes every 5 seconds') + '</div><div class="cards">';
     if (!r.length) h += '<p style="color:var(--mut)">' + t('مفيش أوردرات في المطبخ', 'No orders in the kitchen') + '</p>';
     r.forEach(function (o) {
-      var items = (o.order_items || []).map(function (i) { var p = S.products.find(function (x) { return x.name === i.product_name; }); return '<div>' + i.qty + ' x ' + esc(S.lang === 'ar' && p && p.name_ar ? p.name_ar : i.product_name) + '</div>'; }).join('');
+      var items = (o.order_items || []).map(function (i) { var p = S.products.find(function (x) { return x.name === i.product_name; }); return '<div>' + qtyTxt(i) + ' \u00d7 ' + esc(S.lang === 'ar' && p && p.name_ar ? p.name_ar : i.product_name) + '</div>'; }).join('');
       var ty = o.order_type === 'Dine-in' ? t('صالة', 'Dine-in') + (o.table_no ? ' ' + esc(o.table_no) : '') : (o.order_type === 'Delivery' ? t('توصيل', 'Delivery') : t('تيك أواي', 'Takeaway'));
       var btn = o.kitchen_status === 'New' ? '<button class="b-blue" onclick="kSet(' + o.id + ',\'Preparing\')">' + t('بدء التحضير', 'Start preparing') + '</button>' :
                 o.kitchen_status === 'Preparing' ? '<button class="b-green" onclick="kSet(' + o.id + ',\'Ready\')">' + t('جاهز', 'Ready') + '</button>' :
@@ -1764,21 +1824,26 @@ function exportLog() {
 /* ---------- stock ---------- */
 async function renderStock() {
   await loadProducts();
-  var h = '<div class="panel"><h3 style="margin-bottom:10px">' + t('المخزون', 'Stock') + '</h3><table><tr><th>' + t('الصنف', 'Product') + '</th><th>' + t('المخزون', 'Stock') + '</th><th>' + t('الحد الأدنى', 'Min') + '</th><th>' + t('الحالة', 'Status') + '</th><th>' + t('تعديل', 'Edit') + '</th></tr>';
+  var h = '<div class="panel"><h3 style="margin-bottom:10px">' + t('المخزون', 'Stock') + '</h3><div style="overflow-x:auto"><table><tr><th>' + t('الصنف', 'Product') + '</th><th>' + t('المخزون', 'Stock') + '</th><th>' + t('الحد الأدنى', 'Min') + '</th><th>' + t('الحالة', 'Status') + '</th></tr>';
   S.products.forEach(function (p) {
     var tr = (p.stock !== null && p.stock !== undefined), min = p.min_stock == null ? 5 : p.min_stock;
     var st = !tr ? t('بدون تتبع', 'Not tracked') : (p.stock <= 0 ? t('خلص', 'Sold out') : (p.stock <= min ? t('قليل', 'Low') : 'OK'));
-    h += '<tr' + (tr && p.stock <= min ? ' style="background:#FFE4E8"' : '') + '><td>' + esc(pname(p)) + '</td><td>' + (tr ? p.stock : '-') + '</td><td>' + min + '</td><td>' + st + '</td><td style="white-space:nowrap">' +
-      '<input id="sq' + p.id + '" type="number" min="0" style="width:80px;padding:6px"> ' +
-      '<button class="b-amber" onclick="stockChange(' + p.id + ',true)">+</button> <button class="b-blue" onclick="stockChange(' + p.id + ',false)">=</button> <button onclick="stockOff(' + p.id + ')">' + t('بدون تتبع', "Don't track") + '</button></td></tr>';
+    var lowBg = (tr && p.stock <= min) ? ' style="background:#FFE4E8' : '';
+    h += '<tr' + (lowBg ? lowBg + ';border-bottom:0"' : '') + '><td>' + esc(pname(p)) + '</td><td>' + (tr ? stockTxt(p) : '-') + '</td><td>' + stockTxt(p, min) + '</td><td>' + st + '</td></tr>' +
+      '<tr' + (lowBg ? lowBg + '"' : '') + '><td colspan="4" style="padding-top:0;padding-bottom:12px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+      '<input id="sq' + p.id + '" type="number" min="0"' + (p.sold_by_weight ? ' step="0.05"' : ' step="1"') + ' style="width:84px;padding:6px">' +
+      '<button class="b-amber" onclick="stockChange(' + p.id + ',true)">+</button> <button class="b-blue" onclick="stockChange(' + p.id + ',false)">=</button> <button onclick="stockOff(' + p.id + ')">' + t('بدون تتبع', "Don't track") + '</button>' +
+      (p.sold_by_weight ? '<span style="font-size:12px;color:var(--mut)">' + t('بالكيلو — تقدر تكتب 0.25', 'By weight - decimals allowed') + '</span>' : '') +
+      '</div></td></tr>';
   });
-  document.getElementById('page').innerHTML = h + '</table><p style="color:var(--mut);margin-top:10px;font-size:13px">' + t('+ يضيف للمخزون، = يحدد الكمية.', '+ adds to stock, = sets the quantity.') + '</p></div>';
+  document.getElementById('page').innerHTML = h + '</table></div><p style="color:var(--mut);margin-top:10px;font-size:13px">' + t('+ يضيف للمخزون، = يحدد الكمية.', '+ adds to stock, = sets the quantity.') + '</p></div>';
 }
 async function stockChange(id, add) {
-  var v = parseInt(document.getElementById('sq' + id).value, 10);
-  if (isNaN(v) || v < 0) { toast(t('اكتب رقم صحيح', 'Enter a whole number')); return; }
   var p = S.products.find(function (x) { return x.id === id; });
-  var n = add ? ((p.stock == null ? 0 : p.stock) + v) : v;
+  var v = parseFloat(document.getElementById('sq' + id).value);
+  if (isNaN(v) || v < 0) { toast(t('اكتب رقم صحيح', 'Enter a number')); return; }
+  if (p && !p.sold_by_weight && v !== Math.floor(v)) { toast(t('الصنف ده بالقطعة — اكتب رقم صحيح', 'This item is sold by piece — enter a whole number')); return; }
+  var n = add ? wRound((p.stock == null ? 0 : Number(p.stock)) + v, 3) : wRound(v, 3);
   try { await api('/products?id=eq.' + id, 'PATCH', { stock: n }); renderStock(); }
   catch (e) { alert(t('خطأ: ', 'Error: ') + e.message + t('\nشغّل ملف stock SQL الأول.', '\nRun the stock SQL file first.')); }
 }
@@ -1976,12 +2041,15 @@ async function renderProducts() {
     (S.costErr ? '<p style="color:#991B1B;background:#FEF2F2;border:1px solid #FCA5A5;padding:10px;border-radius:10px;margin:0 0 10px;font-size:13px">' + esc(S.costErr) + '</p>' : '') +
     (noCost.length ? '<p style="color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;padding:10px;border-radius:10px;margin:0 0 10px;font-size:13px">' + t('أصناف من غير تكلفة: ', 'Products without cost: ') + noCost.length + '</p>' : '') +
     '<table><tr><th>' + t('الاسم', 'Name') + '</th><th>' + t('بالعربي', 'Arabic') + '</th><th>' + t('القسم', 'Category') + '</th><th>' + t('السعر', 'Price') + '</th><th>' + t('التكلفة', 'Cost') + '</th><th>' + t('الصلاحية', 'Expiry') + '</th></tr>';
-  S.products.forEach(function (p) { h += '<tr class="click ' + (p.id === S.editId ? 'sel' : '') + '" onclick="pickProduct(' + p.id + ')"><td>' + esc(p.name) + '</td><td>' + esc(p.name_ar) + '</td><td>' + esc(catName(p.category)) + '</td><td>' + money(p.price) + '</td><td>' + (costOf(p) !== null ? money(costOf(p)) : '<span style="color:#E11D48">' + t('ناقص', 'missing') + '</span>') + '</td><td>' + (S.expiryOk ? '<span class="pill ' + expInfo(p).cls + '">' + esc(expInfo(p).txt) + '</span>' : '-') + '</td></tr>'; });
+  S.products.forEach(function (p) { h += '<tr class="click ' + (p.id === S.editId ? 'sel' : '') + '" onclick="pickProduct(' + p.id + ')"><td>' + esc(p.name) + (p.sold_by_weight ? ' <span class="pill">' + t('بالكيلو', 'by kg') + '</span>' : '') + '</td><td>' + esc(p.name_ar) + '</td><td>' + esc(catName(p.category)) + '</td><td>' + money(p.price) + (p.sold_by_weight ? '<div class="sub2">' + t('للكيلو', 'per kg') + '</div>' : '') + '</td><td>' + (costOf(p) !== null ? money(costOf(p)) : '<span style="color:#E11D48">' + t('ناقص', 'missing') + '</span>') + '</td><td>' + (S.expiryOk ? '<span class="pill ' + expInfo(p).cls + '">' + esc(expInfo(p).txt) + '</span>' : '-') + '</td></tr>'; });
   h += '</table></div><div class="panel" id="pedit" style="scroll-margin-top:76px"><h3>' + (e.id ? t('تعديل صنف', 'Edit product') : t('صنف جديد', 'New product')) + '</h3>' +
     '<label>' + t('الاسم بالإنجليزي', 'Name') + '</label><input id="pn" value="' + esc(e.name) + '">' +
     '<label>' + t('الاسم بالعربي', 'Arabic name') + '</label><input id="pa" value="' + esc(e.name_ar) + '">' +
     '<label>' + t('القسم', 'Category') + '</label><select id="pc">' + catOptions(e.category) + '</select>' +
-    '<label>' + t('السعر', 'Price') + '</label><input id="pp" type="number" step="0.5" value="' + (e.price != null ? e.price : '') + '">' +
+    '<label style="display:flex;align-items:center;gap:10px;margin-top:12px;cursor:pointer"><input type="checkbox" id="pwt" style="width:20px;height:20px;margin:0;flex:0 0 auto"' + (e.sold_by_weight ? ' checked' : '') + '>' +
+    '<span style="font-size:14px;color:var(--txt)">' + t('بيتباع بالكيلو', 'Sold by weight') + '</span></label>' +
+    '<p style="color:var(--mut);font-size:12px;margin:6px 0 0">' + t('لو الخانة متعلمة: السعر والمخزون والحد الأدنى كلهم بالكيلو، والكاشير بيختار الوزن عند البيع (ربع، نص، كيلو، أو وزن يكتبه).', 'When ticked: the price, stock and minimum are all in kilos, and the cashier picks the weight at the till (quarter, half, a kilo, or a weight they type).') + '</p>' +
+    '<label>' + t('السعر', 'Price') + ' <span style="color:var(--mut);font-weight:normal">(' + t('سعر الكيلو لو بالكيلو', 'price per kilo if sold by weight') + ')</span></label><input id="pp" type="number" step="0.25" value="' + (e.price != null ? e.price : '') + '">' +
     '<label>' + t('التكلفة', 'Cost') + '</label><input id="pcost" type="number" step="0.5" inputmode="decimal" placeholder="' + t('تكلفة الصنف', 'Item cost') + '" value="' + (costOf(e) !== null ? costOf(e) : '') + '">' +
     '<div class="grid2"><div><label>' + t('تاريخ الإنتاج', 'Production date') + '</label><input id="pexp" type="date" value="' + esc(String(e.prod_date || '').slice(0, 10)) + '"></div>' +
     '<div><label>' + t('الصلاحية (أيام)', 'Shelf life (days)') + '</label><input id="pexdays" type="number" min="1" step="1" inputmode="numeric" value="' + (e.expiry_days == null ? '' : e.expiry_days) + '"></div></div>' +
@@ -2004,7 +2072,8 @@ function pickProduct(id) {
 async function saveProduct() {
   var cvEl = document.getElementById('pcost');
   var cv = cvEl ? cvEl.value.trim() : '';
-  var b = { name: document.getElementById('pn').value.trim(), name_ar: document.getElementById('pa').value.trim(), category: document.getElementById('pc').value, price: Number(document.getElementById('pp').value) };
+  var wtEl = document.getElementById('pwt');
+  var b = { name: document.getElementById('pn').value.trim(), name_ar: document.getElementById('pa').value.trim(), category: document.getElementById('pc').value, price: Number(document.getElementById('pp').value), sold_by_weight: !!(wtEl && wtEl.checked) };
   if (S.expiryOk) {
     var pdEl = document.getElementById('pexp'), edEl = document.getElementById('pexdays');
     var pd = pdEl ? pdEl.value : '', ed = edEl ? String(edEl.value).trim() : '';
@@ -2402,7 +2471,7 @@ function pkItemName(i) {
   return p ? pname(p) : (i.product_name || '');
 }
 function pkItemsText(o) {
-  return (o.order_items || []).map(function (i) { return i.qty + '\u00d7 ' + pkItemName(i); }).join(' \u00b7 ') || '-';
+  return (o.order_items || []).map(function (i) { return (isW(i) ? kgTxt(i.qty) + t(' كجم', ' kg') : i.qty) + '\u00d7 ' + pkItemName(i); }).join(' \u00b7 ') || '-';
 }
 function preorderModal() {
   if (!S.cart.length) { toast(t('السلة فاضية', 'Cart is empty')); return; }
@@ -2432,11 +2501,11 @@ async function savePreorder() {
       payment_method: 'Cash', discount: discAmt(), total: cartTotal(), cashier: S.user.username, status: 'Preorder', pickup_at: iso }, 'return=representation');
     var id = o[0].id;
     var rows = S.cart.map(function (c) {
-      return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty,
+      return { order_id: id, product_name: c.name, qty: (c.weight ? wRound(c.qty, 3) : c.qty), price: c.price, sub_total: lineTotal(c.price, c.qty), is_weight: !!c.weight,
                size_name: c.size || null, addons_text: (c.addons || []).map(function (a) { return a.name; }).join(', ') || null };
     });
     try { await api('/order_items', 'POST', rows); }
-    catch (eItems) { await api('/order_items', 'POST', S.cart.map(function (c) { return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty }; })); }
+    catch (eItems) { await api('/order_items', 'POST', S.cart.map(function (c) { return { order_id: id, product_name: c.name, qty: (c.weight ? wRound(c.qty, 3) : c.qty), price: c.price, sub_total: lineTotal(c.price, c.qty) }; })); }
     var full = await api('/orders?id=eq.' + id + '&select=*,order_items(*)');
     closeModal();
     S.cart = []; S.sel = -1; S.form = null;
@@ -2469,7 +2538,7 @@ function preorderSlipHtml(o) {
     var ex = [];
     if (i.size_name) ex.push(esc(i.size_name));
     if (i.addons_text) ex.push(esc(i.addons_text));
-    return '<div class="r"><span>' + esc(pkItemName(i)) + (ex.length ? '<div style="font-size:12px;color:#555">' + ex.join(' \u00b7 ') + '</div>' : '') + '</span><b>\u00d7' + i.qty + '</b></div>';
+    return '<div class="r"><span>' + esc(pkItemName(i)) + (ex.length ? '<div style="font-size:12px;color:#555">' + ex.join(' \u00b7 ') + '</div>' : '') + '</span><b>' + (isW(i) ? kgTxt(i.qty) + t(' كجم', ' kg') : ('\u00d7' + i.qty)) + '</b></div>';
   }).join('') || '<div class="r"><span>-</span><b></b></div>';
   var d = new Date(o.pickup_at);
   var dayTxt = pkPad(d.getDate()) + '/' + pkPad(d.getMonth() + 1) + '/' + d.getFullYear();
@@ -2567,7 +2636,7 @@ async function deliverPreorder(id) {
       payment_method: pay, discount: Number(b.discount) || 0, total: Number(b.total) || 0, cashier: S.user.username, status: 'Paid', pickup_at: b.pickup_at }, 'return=representation');
     var nid = o[0].id;
     var rows = (b.order_items || []).map(function (i) {
-      return { order_id: nid, product_name: i.product_name, qty: i.qty, price: i.price, sub_total: i.sub_total, size_name: i.size_name || null, addons_text: i.addons_text || null };
+      return { order_id: nid, product_name: i.product_name, qty: i.qty, price: i.price, sub_total: i.sub_total, is_weight: !!i.is_weight, size_name: i.size_name || null, addons_text: i.addons_text || null };
     });
     try { await api('/order_items', 'POST', rows); }
     catch (eItems) { await api('/order_items', 'POST', (b.order_items || []).map(function (i) { return { order_id: nid, product_name: i.product_name, qty: i.qty, price: i.price, sub_total: i.sub_total }; })); }
@@ -2577,7 +2646,7 @@ async function deliverPreorder(id) {
       for (var j = 0; j < (b.order_items || []).length; j++) {
         var it = b.order_items[j];
         var sp = (S.products || []).find(function (x) { return x.name === it.product_name; });
-        if (sp && sp.stock !== null && sp.stock !== undefined) await api('/products?id=eq.' + sp.id, 'PATCH', { stock: sp.stock - it.qty });
+        if (sp && sp.stock !== null && sp.stock !== undefined) await api('/products?id=eq.' + sp.id, 'PATCH', { stock: wRound(Number(sp.stock) - Number(it.qty), 3) });
       }
       await loadProducts();
     } catch (eStock) {}
@@ -2672,6 +2741,7 @@ async function renderSales() {
   prOrder.forEach(function (k) {
     var row = prMap[k];
     var p = (S.products || []).find(function (x) { return x.name === k; });
+    row.p = p;
     var uc = costOf(p);
     if (uc !== null) {
       row.ok = true; row.cost = uc * row.qty; row.profit = row.sales - row.cost;
@@ -2684,7 +2754,7 @@ async function renderSales() {
   var prSorted = prOrder.slice().sort(function (a, b) { return prMap[b].sales - prMap[a].sales; });
   var prRowsHtml = prSorted.map(function (k) {
     var r = prMap[k];
-    return '<tr><td>' + esc(k) + '</td><td>' + r.qty + '</td><td>' + money(r.sales) + '</td>' +
+    return '<tr><td>' + esc(k) + '</td><td>' + kgTxt(r.qty) + (r.p && r.p.sold_by_weight ? t(' كجم', ' kg') : '') + '</td><td>' + money(r.sales) + '</td>' +
       (r.ok ? '<td>' + money(r.cost) + '</td><td style="color:' + (r.profit >= 0 ? 'var(--green)' : '#E11D48') + ';font-weight:bold">' + money(r.profit) + '<div style="font-size:11px;color:var(--mut);font-weight:normal">' + r.margin.toFixed(1) + '%</div></td>'
             : '<td colspan="2" style="color:#E11D48">' + t('ناقص التكلفة', 'Cost missing') + '</td>') + '</tr>';
   }).join('');
