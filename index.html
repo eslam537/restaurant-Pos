@@ -9,6 +9,8 @@
      1) القايمة الجانبية بشكل الفيديو: مجموعات، أيقونات SVG، بند نشط، badge، شريط المستخدم تحت
      2) صفحة الحضور والانصراف (محتاجة تشغيل site_v39_attendance_supabase.sql)
      3) مراجعة: تكلفة وأرباح / حد الخصم / حالة الدليفري / حذف أوردر - الأربعة موجودين
+     4) v40: إعدادات مركزية فوق الملف (SUPABASE_URL / SUPABASE_KEY / RESTAURANT_NAME / LOGO)
+        نسخة كل مطعم = نفس الملف + تغيير الأربعة سطور دول بس
      ============================================================ -->
 <!-- site v35: delivery customer fields only show when the order type is Delivery -->
 <link rel="icon" type="image/png" href="data:image/png;base64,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">
@@ -37,6 +39,9 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .login{margin:auto;width:100%;max-width:900px;display:flex;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;flex-wrap:wrap}
 .login .l{flex:5;min-width:260px;padding:36px;text-align:center;background:var(--side);color:#fff}.login .l p{color:#99F6E4!important}
 .login .r{flex:7;min-width:280px;padding:36px}
+.logofull{display:block;width:auto;height:auto;max-width:230px;max-height:250px;margin:0 auto 16px;border-radius:18px;background:#fff;padding:14px;box-shadow:0 12px 28px rgba(0,0,0,.22)}
+.toplogo{width:30px;height:30px;border-radius:12px;object-fit:contain;background:transparent;flex:0 0 30px;display:block}
+.logoimg{width:80px;height:80px;border-radius:16px;object-fit:cover;display:block;margin:0 auto 14px;background:#0F3D3E}
 .logo{width:80px;height:80px;border-radius:16px;background:var(--coral);color:#fff;font-weight:bold;font-size:26px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
 .err{color:#E11D48;margin-top:10px;min-height:20px}
 .pos{display:grid;grid-template-columns:1fr 380px;gap:18px}
@@ -176,6 +181,7 @@ body{background:#F3F7F6}
   display:flex;flex-direction:column;padding:14px 10px 12px;overflow:hidden;
   transition:inset-inline-start .24s ease}
 .side .sbrand{display:flex;align-items:center;gap:10px;padding:2px 6px 14px}
+.side .slogoimg{width:38px;height:38px;border-radius:12px;object-fit:contain;flex:0 0 38px;background:transparent}
 .side .slogo{width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#5EEAD4,#14B8A6);color:#052E2B;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 36px}
 .side .sbrand b{display:block;font-size:15px;color:#fff;line-height:1.2}
 .side .sbrand span{font-size:11px;color:rgba(153,246,228,.62)}
@@ -214,12 +220,14 @@ body{background:#F3F7F6}
 .pill{display:inline-block;background:#D1FAE5;color:#065F46;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
 .pill.red{background:#FFE4E8;color:#9F1239}
 .pill.zero{background:#EEF2F1;color:#547879}
+.pill.warn{background:#FEF3C7;color:#92400E}
+.pill.ok{background:#D1FAE5;color:#065F46}
 </style>
 <script>
 (function () {
   try {
     var ic = document.getElementById('appIcon').href;
-    var m = { name: 'Restaurant POS', short_name: 'Restaurant POS', start_url: location.href.split('#')[0].split('?')[0], display: 'standalone', background_color: '#F0FDFA', theme_color: '#0F3D3E', icons: [{ src: ic, sizes: '192x192', type: 'image/png', purpose: 'any' }] };
+    var m = { name: (typeof restName === 'function' ? restName() : 'Restaurant POS'), short_name: (typeof restName === 'function' ? restName() : 'Restaurant POS'), start_url: location.href.split('#')[0].split('?')[0], display: 'standalone', background_color: '#F0FDFA', theme_color: '#0F3D3E', icons: [{ src: ic, sizes: '192x192', type: 'image/png', purpose: 'any' }] };
     var l = document.createElement('link'); l.rel = 'manifest';
     l.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
     document.head.appendChild(l);
@@ -233,8 +241,33 @@ body{background:#F3F7F6}
 <div class="modal" id="modal"><div class="box" id="mbox"></div></div>
 
 <script>
-var API = 'https://agptctkroozzusqcnvph.supabase.co/rest/v1';
-var KEY = 'sb_publishable_miRPfRGGBx1rhHhyrYragA_C-koP1ms';
+/* ============================================================================
+   إعدادات المطعم  -  غيّر الأربعة دول بس وبس
+   1) SUPABASE_URL : رابط مشروع Supabase بتاع المطعم (Project URL)
+   2) SUPABASE_KEY : المفتاح العام (anon / publishable key)
+   3) RESTAURANT_NAME : اسم المطعم زي ما يظهر في الشاشة وفي الفاتورة
+   4) LOGO : رابط صورة اللوجو (أو اتركه فاضي '' فيظهر حرف من الاسم)
+   ============================================================================ */
+var CFG = {
+  SUPABASE_URL:    'https://agptctkroozzusqcnvph.supabase.co',
+  SUPABASE_KEY:    'sb_publishable_miRPfRGGBx1rhHhyrYragA_C-koP1ms',
+  RESTAURANT_NAME: 'Restaurant POS',
+  CATS:            ['تورت', 'ألبان', 'جاتوه', 'شرقي', 'مخبوزات'],   /* أقسام المنتجات - بتظهر زي ما هي في فلتر الكاشير */
+  EXPIRY_ALERT_DAYS: 2,                             /* كام يوم قبل الانتهاء يظهر تنبيه أحمر */
+  LOGO:            '',                                   /* <-- اللوجو الكامل لشاشة الدخول (رابط أو data URI) */
+  LOGO_MARK:       ''                                    /* <-- نسخة مربعة صغيرة للقايمة والشريط (اختياري) */
+};
+/* ======================= ما تعدلش تحت السطر ده ======================= */
+var API = String(CFG.SUPABASE_URL || '').replace(/\/+$/, '') + '/rest/v1';
+var KEY = CFG.SUPABASE_KEY;
+
+function restName() { return (CFG.RESTAURANT_NAME || '').trim() || 'Restaurant POS'; }
+function restInitial(n) { var s = restName().trim(); var k = /^[A-Za-z0-9]/.test(s) ? (n || 1) : 1; return (s.slice(0, k) || 'R').toUpperCase(); }
+function markSrc() { return CFG.LOGO_MARK || CFG.LOGO || ''; }
+function logoSide() { var m = markSrc(); return m ? '<img class="slogoimg" src="' + esc(m) + '" alt="">' : '<div class="slogo">' + esc(restInitial(1)) + '</div>'; }
+function logoBig() { return CFG.LOGO ? '<img class="logofull" src="' + esc(CFG.LOGO) + '" alt="' + esc(restName()) + '">' : '<div class="logo">' + esc(restInitial(1)) + '</div>'; }
+function logoTop() { var m = markSrc(); return m ? '<img class="toplogo" src="' + esc(m) + '" alt="">' : ''; }
+function cfgReady() { return String(CFG.SUPABASE_URL).indexOf('YOUR-PROJECT') === -1 && String(CFG.SUPABASE_KEY).indexOf('YOUR') === -1; }
 
 var S = { lang: localStorage.getItem('lang') || 'ar', user: null, pass: null, range: 'today', page: 'pos', products: [], cart: [], sel: -1, cat: 'all', editId: null, selOrder: null,
           sizes: {}, addonsMap: {}, addonList: [], tables: [], pick: null, set: {} };
@@ -244,6 +277,14 @@ function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function 
 function money(n) { return Number(n).toFixed(2); }
 function pname(p) { return (S.lang === 'ar' && p.name_ar) ? p.name_ar : p.name; }
 function catName(c) { var m = { Drink: ['مشروبات', 'Drinks'], Main: ['أكل رئيسي', 'Main'], Side: ['مقبلات', 'Sides'] }; return m[c] ? t(m[c][0], m[c][1]) : c; }
+/* أقسام المنتجات بتيجي من CFG.CATS - لو مفيش، بنرجع للأقسام القديمة */
+function catList() { return (CFG.CATS && CFG.CATS.length) ? CFG.CATS.slice() : ['Drink', 'Main', 'Side']; }
+/* خيارات قائمة الأقسام + قسم الصنف الحالي لو مش موجود في القايمة (عشان الأصناف القديمة) */
+function catOptions(cur) {
+  var list = catList();
+  if (cur && list.indexOf(cur) < 0) list.push(cur);
+  return list.map(function (c) { return '<option value="' + esc(c) + '">' + esc(catName(c)) + '</option>'; }).join('');
+}
 function toast(m) { var x = document.getElementById('toast'); x.textContent = m; x.style.display = 'block'; setTimeout(function () { x.style.display = 'none'; }, 2200); }
 
 async function api(path, method, body, prefer) {
@@ -262,13 +303,13 @@ function closeModal() { document.getElementById('modal').classList.remove('show'
 /* ---------- login ---------- */
 function renderLogin() {
   document.getElementById('app').innerHTML =
-    '<div class="loginwrap"><div class="login"><div class="l"><div class="logo">POS</div><h2>Restaurant POS</h2>' +
+    '<div class="loginwrap"><div class="login"><div class="l">' + logoBig() + (CFG.LOGO ? '' : '<h2>' + esc(restName()) + '</h2>') +
     '<p style="color:var(--mut);margin-top:8px">' + t('نظام إدارة مطعم ونقاط البيع', 'Restaurant & Point of Sale System') + '</p></div>' +
     '<div class="r"><h2>' + t('تسجيل الدخول', 'Sign in') + '</h2>' +
     '<label>' + t('اسم المستخدم', 'Username') + '</label><input id="u" autocomplete="username">' +
     '<label>' + t('كلمة المرور', 'Password') + '</label><input id="p" type="password" autocomplete="current-password">' +
     '<button class="b-blue" style="width:100%;margin-top:18px;padding:13px" onclick="doLogin()">' + t('دخول للنظام', 'Login') + '</button>' +
-    '<div class="err" id="err"></div>' +
+    '<div class="err" id="err"></div>' + (cfgReady() ? '' : '<div style="background:#FFE4E8;border:1px solid #FB7185;color:#9F1239;padding:10px 12px;border-radius:10px;font-size:13px;margin-top:10px">' + t('إعدادات المطعم لسه ما اتغيرتش: افتح الملف وغيّر SUPABASE_URL و SUPABASE_KEY و RESTAURANT_NAME.', 'This copy still has placeholder settings: edit SUPABASE_URL, SUPABASE_KEY and RESTAURANT_NAME in the file.') + '</div>') +
     '<div class="row" style="margin-top:14px"><button onclick="setLang(\'ar\')">عربي</button><button onclick="setLang(\'en\')">EN</button></div></div></div></div>';
   document.getElementById('p').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
 }
@@ -282,7 +323,34 @@ async function doLogin() {
 }
 function logout() { stopPolling(); S.user = null; S.pass = null; S.cart = []; render(); }
 
-async function loadProducts() { S.products = await api('/products?select=id,name,name_ar,category,price,stock,min_stock&order=id'); }
+var PROD_SEL = 'id,name,name_ar,category,price,stock,min_stock';
+async function loadProducts() {
+  /* الأعمدة الجديدة محتاجة site_v41_expiry_supabase.sql — لو الملف مش متشغل بنرجع للقراءة القديمة */
+  try { S.products = await api('/products?select=' + PROD_SEL + ',prod_date,expiry_days&order=id'); S.expiryOk = true; }
+  catch (e) { S.products = await api('/products?select=' + PROD_SEL + '&order=id'); S.expiryOk = false; }
+}
+/* ---------- الصلاحية (v41) ---------- */
+function expDate(p) {
+  if (!p || !p.prod_date || p.expiry_days === null || p.expiry_days === undefined || p.expiry_days === '') return null;
+  var d = new Date(String(p.prod_date).slice(0, 10) + 'T00:00:00');
+  if (isNaN(d.getTime())) return null;
+  d.setDate(d.getDate() + Number(p.expiry_days));
+  return d;
+}
+function expDays(p) { var d = expDate(p); if (!d) return null; var t0 = new Date(); t0.setHours(0, 0, 0, 0); return Math.round((d - t0) / 86400000); }
+function expAlertDays() { return (CFG.EXPIRY_ALERT_DAYS == null ? 2 : Number(CFG.EXPIRY_ALERT_DAYS)); }
+function expTxt(d) { if (!d) return '-'; var p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getDate()) + '/' + p(d.getMonth() + 1); }
+function expInfo(p) {
+  var n = expDays(p);
+  if (n === null) return { n: null, txt: t('مش محدد', 'not set'), cls: 'zero' };
+  if (n < 0) return { n: n, txt: t('منتهي من ', 'expired ') + Math.abs(n) + t(' يوم', 'd'), cls: 'red' };
+  if (n === 0) return { n: n, txt: t('ينتهي النهاردة', 'expires today'), cls: 'red' };
+  if (n <= expAlertDays()) return { n: n, txt: t('باقي ', 'left ') + n + t(' يوم', 'd'), cls: 'warn' };
+  return { n: n, txt: t('باقي ', 'left ') + n + t(' يوم', 'd'), cls: 'ok' };
+}
+function expDanger(p) { var n = expDays(p); return n !== null && n <= 0; }
+function expSoon(p) { var n = expDays(p); return n !== null && n > 0 && n <= expAlertDays(); }
+function expCount() { return (S.products || []).filter(function (p) { return expDanger(p) || expSoon(p); }).length; }
 function isMgr() { return !!(S.user && S.user.role === 'Manager'); }
 function costOf(p) { if (!p) return null; var c = (S.costs || {})[p.id]; if (c === null || c === undefined || String(c).trim() === '') return null; var n = Number(c); return isNaN(n) ? null : n; }
 function hasCost(p) { return costOf(p) !== null; }
@@ -358,17 +426,19 @@ var ICO = {
   users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 21a6.5 6.5 0 0 1 13 0"/><path d="M16 5.5a3.5 3.5 0 0 1 0 7M18.5 21a6.5 6.5 0 0 0-2-4.7"/></svg>',
   sales: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   log: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 9h7M9 13h7M9 17h4"/></svg>',
+  expiry: '<svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/></svg>',
   settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 11a2 2 0 1 1 0 4z"/></svg>'
 };
 /* أرقام الـ badge على القايمة الجانبية */
 async function refreshBadges() {
   if (!S.user) return;
-  var b = S.badges || { stock: 0, delivery: 0, kitchen: 0 };
+  var b = S.badges || { stock: 0, delivery: 0, kitchen: 0, expiry: 0 };
   b.stock = (S.products || []).filter(function (p) { var min = p.min_stock == null ? 5 : p.min_stock; return p.stock !== null && p.stock !== undefined && p.stock <= min; }).length;
   try { var d = await api('/orders?order_type=eq.Delivery&status=eq.Paid&delivery_status=in.(New,OnWay)&select=id&limit=500'); b.delivery = d.length; } catch (e) { b.delivery = b.delivery || 0; }
   try { var k = await api('/orders?status=eq.Paid&kitchen_status=in.(New,Preparing)&select=id&limit=500'); b.kitchen = k.length; } catch (e) { b.kitchen = b.kitchen || 0; }
+  b.expiry = expCount();
   S.badges = b;
-  ['stock', 'delivery', 'kitchen'].forEach(function (k) {
+  ['stock', 'delivery', 'kitchen', 'expiry'].forEach(function (k) {
     var el = document.getElementById('bdg-' + k);
     if (!el) return;
     if (b[k]) { el.textContent = b[k]; el.style.display = 'flex'; } else { el.textContent = ''; el.style.display = 'none'; }
@@ -398,6 +468,7 @@ function render() {
   if (mgr) {
     nl += it('products', 'products', t('المنتجات', 'Products')) +
       it('stock', 'stock', t('المخزون', 'Stock'), 'stock') +
+      it('expiry', 'expiry', t('الصلاحية', 'Expiry'), 'expiry') +
       it('sizes', 'sizes', t('الأحجام', 'Sizes')) +
       it('extras', 'extras', t('الإضافات', 'Extras'));
   }
@@ -410,11 +481,11 @@ function render() {
       it('settings', 'settings', t('الإعدادات', 'Settings'));
   }
   var ini = String(S.user.username || '?').slice(0, 2).toUpperCase();
-  var h = '<div class="top"><div class="l"><button class="hb" onclick="toggleDrawer()" aria-label="menu">&#9776;</button><div class="brand">Restaurant POS</div></div>' +
+  var h = '<div class="top"><div class="l"><button class="hb" onclick="toggleDrawer()" aria-label="menu">&#9776;</button>' + logoTop() + '<div class="brand">' + esc(restName()) + '</div></div>' +
        '<div class="nav"><button class="' + (S.page === 'shift' ? 'on' : '') + '" onclick="go(\'shift\')">' + t('الوردية', 'Shift') + '</button></div></div>' +
        '<div class="scrim" id="scrim" onclick="toggleDrawer(false)"></div>' +
        '<aside class="side" id="drawer">' +
-         '<div class="sbrand"><div class="slogo">R</div><div><b>Restaurant POS</b><span>' + t('لوحة التحكم', 'Workspace') + '</span></div></div>' +
+         '<div class="sbrand">' + logoSide() + '<div><b>' + esc(restName()) + '</b><span>' + t('لوحة التحكم', 'Workspace') + '</span></div></div>' +
          '<div class="navlist">' + nl + '</div>' +
          '<div class="suser"><div class="sava">' + esc(ini) + '</div><div><b>' + esc(S.user.username) + '</b><span>' + (mgr ? t('مدير', 'Manager') : t('كاشير', 'Cashier')) + '</span></div></div>' +
          '<div class="sbot"><button onclick="setLang(\'' + (S.lang === 'ar' ? 'en' : 'ar') + '\')">' + (S.lang === 'ar' ? 'English' : 'عربي') + '</button>' +
@@ -422,7 +493,7 @@ function render() {
        '</aside><div class="wrap" id="page"></div>';
   document.getElementById('app').innerHTML = h;
   if (document.body.classList.contains('sideoff')) { var sd = document.getElementById('drawer'); if (sd) sd.classList.add('hide'); }
-  (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, attend: renderAttendance, stock: renderStock, log: renderLog, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras, settings: renderSettings })[S.page] || renderPos)();
+  (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, attend: renderAttendance, stock: renderStock, log: renderLog, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras, expiry: renderExpiry, settings: renderSettings })[S.page] || renderPos)();
   refreshBadges();
 }
 function go(p) { S.paying = false; S.page = p; render(); }
@@ -453,8 +524,10 @@ function renderPos() {
   h += '</div><div class="tiles">';
   S.products.filter(function (p) { return S.cat === 'all' || p.category === S.cat; }).forEach(function (p) {
     var tr = (p.stock !== null && p.stock !== undefined), out = tr && p.stock <= 0, low = tr && !out && p.stock <= (p.min_stock == null ? 5 : p.min_stock);
+    var ei = S.expiryOk ? expInfo(p) : null;
     h += '<div class="tile" style="' + (out ? 'opacity:.45;cursor:not-allowed' : '') + '" onclick="addItem(' + p.id + ')"><div class="n">' + esc(pname(p)) + '</div><div class="p">' + money(p.price) + '</div>' +
-      (tr ? '<div style="font-size:12px;margin-top:6px;color:' + (out || low ? '#E11D48' : 'var(--mut)') + '">' + (out ? t('خلص', 'Sold out') : t('المتاح: ', 'In stock: ') + p.stock) + '</div>' : '') + '</div>';
+      (tr ? '<div style="font-size:12px;margin-top:6px;color:' + (out || low ? '#E11D48' : 'var(--mut)') + '">' + (out ? t('خلص', 'Sold out') : t('المتاح: ', 'In stock: ') + p.stock) + '</div>' : '') +
+      (ei && ei.n !== null && ei.cls !== 'ok' ? '<div style="margin-top:6px"><span class="pill ' + ei.cls + '">' + esc(ei.txt) + '</span></div>' : '') + '</div>';
   });
   h += '</div></div><div class="panel"><table><tr><th>' + t('الصنف', 'Item') + '</th><th>' + t('السعر', 'Price') + '</th><th>' + t('الكمية', 'Qty') + '</th><th>' + t('الإجمالي', 'Total') + '</th></tr>';
   S.cart.forEach(function (c, i) {
@@ -507,6 +580,8 @@ function lookupCust() {
 function addItem(id) {
   var p = S.products.find(function (x) { return x.id === id; });
   if (!p) return;
+  if (S.expiryOk && expDanger(p)) { if (!confirm(t('الصلاحية خلصت على الصنف ده. تحبه يتضاف برضه؟', 'This item is past its expiry date. Add it anyway?'))) return; }
+  else if (S.expiryOk && expSoon(p)) { toast(t('تنبيه: ', 'Heads up: ') + pname(p) + ' ' + expInfo(p).txt); }
   var sizes = S.sizes[p.id] || [];
   var ads = (S.addonsMap[p.id] || []).map(function (aid) { return S.addonList.find(function (a) { return a.id === aid; }); }).filter(Boolean);
   if (!sizes.length && !ads.length) {
@@ -1232,7 +1307,7 @@ function kitchenBody(o) {
     '<div class="kt-time">' + esc(when.toLocaleString()) + '</div>' +
     ((o.order_type === 'Delivery' && o.customer) ? '<div class="kt-cust">' + t('العميل: ', 'Customer: ') + esc(o.customer) + '</div>' : '') +
     '<div class="kt-sep"></div>' + rows + '<div class="kt-sep"></div>' +
-    '<div class="kt-ft">' + esc(st('rest_name', 'Restaurant POS')) + '</div>';
+    '<div class="kt-ft">' + esc(st('rest_name', restName())) + '</div>';
 }
 function kitchenTicket(o) {
   if (!o) return;
@@ -1334,7 +1409,7 @@ function printReceipt(o) {
     '.wrap{padding:0 4px}hr{border-top:1px dashed #000}' +
     '.it{border-bottom:1px solid #000}}';
   var html = '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('فاتورة #', 'Receipt #') + o.id + '</title><style>' + css + '</style></head><body>' +
-    '<div class="hd"><h2>' + esc(st('rest_name', 'Restaurant POS')) + '</h2>' +
+    '<div class="hd"><h2>' + esc(st('rest_name', restName())) + '</h2>' +
     (st('rest_address') ? '<div style="font-size:12px;margin-top:2px">' + esc(st('rest_address')) + '</div>' : '') +
     (st('rest_phone') ? '<div style="font-size:12px">' + esc(st('rest_phone')) + '</div>' : '') + '</div>' +
     '<div class="no"><small>' + t('فاتورة', 'RECEIPT') + '</small><b>#' + o.id + '</b></div><span class="pill">' + typeTxt + '</span>' +
@@ -1572,7 +1647,7 @@ function shiftReport(sh, d, counted, closedAt) {
     '.tot{border-top:2px solid #000;border-bottom:2px solid #000;border-radius:0;background:#fff!important;color:#000!important}.tot b{font-size:16px}' +
     '.big{border:1px solid #000;border-radius:0}.wrap{padding:0 4px}hr{border-top:1px dashed #000}}';
   var html = '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('تقرير وردية', 'Shift report') + '</title><style>' + css + '</style></head><body>' +
-    '<div class="hd"><h2>' + esc(st('rest_name', 'Restaurant POS')) + '</h2>' +
+    '<div class="hd"><h2>' + esc(st('rest_name', restName())) + '</h2>' +
     (st('rest_address') ? '<div style="font-size:12px;margin-top:2px">' + esc(st('rest_address')) + '</div>' : '') +
     (st('rest_phone') ? '<div style="font-size:12px">' + esc(st('rest_phone')) + '</div>' : '') + '</div>' +
     '<div class="no"><small>' + t('تقرير وردية', 'SHIFT REPORT') + '</small><b>#' + sh.id + '</b></div>' +
@@ -1699,14 +1774,16 @@ async function renderProducts() {
     (S.costWarn ? '<p style="color:#991B1B;background:#FEF2F2;border:1px solid #FCA5A5;padding:10px;border-radius:10px;margin:0 0 10px;font-size:13px;font-weight:bold">' + esc(S.costWarn) + '</p>' : '') +
     (S.costErr ? '<p style="color:#991B1B;background:#FEF2F2;border:1px solid #FCA5A5;padding:10px;border-radius:10px;margin:0 0 10px;font-size:13px">' + esc(S.costErr) + '</p>' : '') +
     (noCost.length ? '<p style="color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;padding:10px;border-radius:10px;margin:0 0 10px;font-size:13px">' + t('أصناف من غير تكلفة: ', 'Products without cost: ') + noCost.length + '</p>' : '') +
-    '<table><tr><th>' + t('الاسم', 'Name') + '</th><th>' + t('بالعربي', 'Arabic') + '</th><th>' + t('القسم', 'Category') + '</th><th>' + t('السعر', 'Price') + '</th><th>' + t('التكلفة', 'Cost') + '</th></tr>';
-  S.products.forEach(function (p) { h += '<tr class="click ' + (p.id === S.editId ? 'sel' : '') + '" onclick="S.editId=' + p.id + ';renderProducts()"><td>' + esc(p.name) + '</td><td>' + esc(p.name_ar) + '</td><td>' + esc(p.category) + '</td><td>' + money(p.price) + '</td><td>' + (costOf(p) !== null ? money(costOf(p)) : '<span style="color:#E11D48">' + t('ناقص', 'missing') + '</span>') + '</td></tr>'; });
+    '<table><tr><th>' + t('الاسم', 'Name') + '</th><th>' + t('بالعربي', 'Arabic') + '</th><th>' + t('القسم', 'Category') + '</th><th>' + t('السعر', 'Price') + '</th><th>' + t('التكلفة', 'Cost') + '</th><th>' + t('الصلاحية', 'Expiry') + '</th></tr>';
+  S.products.forEach(function (p) { h += '<tr class="click ' + (p.id === S.editId ? 'sel' : '') + '" onclick="S.editId=' + p.id + ';renderProducts()"><td>' + esc(p.name) + '</td><td>' + esc(p.name_ar) + '</td><td>' + esc(catName(p.category)) + '</td><td>' + money(p.price) + '</td><td>' + (costOf(p) !== null ? money(costOf(p)) : '<span style="color:#E11D48">' + t('ناقص', 'missing') + '</span>') + '</td><td>' + (S.expiryOk ? '<span class="pill ' + expInfo(p).cls + '">' + esc(expInfo(p).txt) + '</span>' : '-') + '</td></tr>'; });
   h += '</table></div><div class="panel"><h3>' + (e.id ? t('تعديل صنف', 'Edit product') : t('صنف جديد', 'New product')) + '</h3>' +
     '<label>' + t('الاسم بالإنجليزي', 'Name') + '</label><input id="pn" value="' + esc(e.name) + '">' +
     '<label>' + t('الاسم بالعربي', 'Arabic name') + '</label><input id="pa" value="' + esc(e.name_ar) + '">' +
-    '<label>' + t('القسم', 'Category') + '</label><select id="pc"><option>Drink</option><option>Main</option><option>Side</option></select>' +
+    '<label>' + t('القسم', 'Category') + '</label><select id="pc">' + catOptions(e.category) + '</select>' +
     '<label>' + t('السعر', 'Price') + '</label><input id="pp" type="number" step="0.5" value="' + (e.price != null ? e.price : '') + '">' +
     '<label>' + t('التكلفة', 'Cost') + '</label><input id="pcost" type="number" step="0.5" inputmode="decimal" placeholder="' + t('تكلفة الصنف', 'Item cost') + '" value="' + (costOf(e) !== null ? costOf(e) : '') + '">' +
+    '<div class="grid2"><div><label>' + t('تاريخ الإنتاج', 'Production date') + '</label><input id="pexp" type="date" value="' + esc(String(e.prod_date || '').slice(0, 10)) + '"></div>' +
+    '<div><label>' + t('الصلاحية (أيام)', 'Shelf life (days)') + '</label><input id="pexdays" type="number" min="1" step="1" inputmode="numeric" value="' + (e.expiry_days == null ? '' : e.expiry_days) + '"></div></div>' +
     '<div class="row" style="margin-top:14px"><button class="b-green" onclick="saveProduct()">' + t('حفظ', 'Save') + '</button><button class="b-red" onclick="delProduct()">' + t('حذف', 'Delete') + '</button><button onclick="S.editId=null;renderProducts()">' + t('جديد', 'New') + '</button></div></div></div>';
   document.getElementById('page').innerHTML = h;
   if (e.category) document.getElementById('pc').value = e.category;
@@ -1715,6 +1792,13 @@ async function saveProduct() {
   var cvEl = document.getElementById('pcost');
   var cv = cvEl ? cvEl.value.trim() : '';
   var b = { name: document.getElementById('pn').value.trim(), name_ar: document.getElementById('pa').value.trim(), category: document.getElementById('pc').value, price: Number(document.getElementById('pp').value) };
+  if (S.expiryOk) {
+    var pdEl = document.getElementById('pexp'), edEl = document.getElementById('pexdays');
+    var pd = pdEl ? pdEl.value : '', ed = edEl ? String(edEl.value).trim() : '';
+    b.prod_date = pd ? pd : null;
+    b.expiry_days = (ed === '' ? null : Number(ed));
+    if (b.expiry_days !== null && (isNaN(b.expiry_days) || b.expiry_days < 1)) { toast(t('الصلاحية لازم تكون عدد أيام', 'Shelf life must be a number of days')); return; }
+  }
   if (!b.name || isNaN(b.price)) { toast(t('اكتب الاسم والسعر', 'Enter name and price')); return; }
   if (cv !== '' && isNaN(Number(cv))) { toast(t('التكلفة لازم تكون رقم', 'Cost must be a number')); return; }
   S.costWarn = '';
@@ -1882,6 +1966,50 @@ async function atReport() {
   box.innerHTML = '<table><tr><th>' + t('الموظف', 'Employee') + '</th><th>' + t('التاريخ', 'Date') + '</th><th>' + t('حضور', 'In') + '</th><th>' + t('انصراف', 'Out') + '</th><th>' + t('ساعات', 'Hours') + '</th></tr>' + trs + '</table>' +
     '<h4 style="margin:16px 0 8px;font-size:15px">' + t('الإجمالي لكل موظف', 'Totals per employee') + '</h4>' +
     '<table><tr><th>' + t('الموظف', 'Employee') + '</th><th>' + t('أيام', 'Days') + '</th><th>' + t('إجمالي الساعات', 'Total hours') + '</th><th>' + t('بدون انصراف', 'No checkout') + '</th></tr>' + sum + '</table>';
+}
+
+
+/* ---------- صفحة الصلاحية (v41) ---------- */
+async function renderExpiry() {
+  var el = document.getElementById('page');
+  try { await loadProducts(); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+  if (!S.expiryOk) {
+    el.innerHTML = '<div class="panel"><h3 style="margin-bottom:10px">' + t('الصلاحية', 'Expiry') + '</h3>' +
+      '<p class="err">' + t('أعمدة الصلاحية لسه مش موجودة في Supabase. شغّل ملف site_v41_expiry_supabase.sql في محرر SQL مرة واحدة، وبعدين اعمل تحديث للصفحة.', 'The expiry columns are not in Supabase yet. Run site_v41_expiry_supabase.sql once in the SQL Editor, then reload this page.') + '</p></div>';
+    return;
+  }
+  var list = (S.products || []).slice();
+  list.sort(function (a, b) {
+    var x = expDays(a), y = expDays(b);
+    if (x === null && y === null) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return x - y;
+  });
+  var bad = list.filter(expDanger), soon = list.filter(expSoon);
+  var none = list.filter(function (p) { return expDays(p) === null; });
+  var h = '<div class="atcards">' +
+    '<div class="panel"><h3>' + t('منتهي', 'Expired') + ' <span class="pill red">' + bad.length + '</span></h3><p style="color:var(--mut);font-size:13px;margin-top:6px">' + t('مش يتقدم للعميل — شيله من العرض', 'Do not sell — pull it') + '</p></div>' +
+    '<div class="panel"><h3>' + t('قرب ينتهي', 'Expiring soon') + ' <span class="pill warn">' + soon.length + '</span></h3><p style="color:var(--mut);font-size:13px;margin-top:6px">' + t('خلال ', 'within ') + expAlertDays() + t(' أيام — اعمل عرض أو خصم', ' days — discount it') + '</p></div>' +
+    '</div>' +
+    '<div class="panel" style="margin-top:14px"><h3 style="margin-bottom:10px">' + t('كل الأصناف', 'All products') + '</h3>' +
+    '<table><tr><th>' + t('الصنف', 'Product') + '</th><th>' + t('القسم', 'Category') + '</th><th>' + t('إنتاج', 'Made') + '</th><th>' + t('ينتهي', 'Expires') + '</th><th>' + t('الحالة', 'Status') + '</th><th></th></tr>' +
+    list.map(function (p) {
+      var i = expInfo(p), d = expDate(p);
+      return '<tr><td>' + esc(pname(p)) + '</td><td>' + esc(catName(p.category)) + '</td><td>' + (p.prod_date ? esc(String(p.prod_date).slice(0, 10)) : '-') + '</td><td>' + expTxt(d) + '</td><td><span class="pill ' + i.cls + '">' + esc(i.txt) + '</span></td>' +
+        '<td><button style="padding:6px 10px;font-size:12.5px" onclick="newBatch(' + p.id + ')">' + t('دفعة جديدة', 'New batch') + '</button></td></tr>';
+    }).join('') + '</table>' +
+    '<p style="color:var(--mut);font-size:12.5px;margin-top:10px">' + t('«دفعة جديدة» بتحط تاريخ النهاردة للصنف، والصلاحية بتتحسب منه.', '“New batch” sets the production date to today; expiry counts from it.') + '</p>' +
+    (none.length ? '<p style="color:var(--mut);font-size:12.5px;margin-top:6px">' + t('أصناف من غير صلاحية محددة: ', 'Products without shelf life: ') + none.length + ' — ' + t('حددها من صفحة المنتجات.', 'set it on the Products page.') + '</p>' : '') +
+    '</div>';
+  el.innerHTML = h;
+}
+async function newBatch(id) {
+  try {
+    await api('/products?id=eq.' + id, 'PATCH', { prod_date: atDay(new Date()) });
+    toast(t('اتسجلت دفعة جديدة النهارهاردة', 'New batch set to today'));
+    renderExpiry();
+  } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
 }
 
 /* ---------- reports (manager) ---------- */
@@ -2120,6 +2248,8 @@ document.addEventListener('keydown', function (e) {
   saveOrder('Paid');
 });
 document.getElementById('modal').addEventListener('click', function (e) { if (e.target.id === 'modal') closeModal(); });
+document.title = restName();
+var _mt = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (_mt) _mt.setAttribute('content', restName());
 setLang(S.lang);
 </script>
 </body>
