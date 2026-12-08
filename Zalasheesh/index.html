@@ -1807,7 +1807,16 @@ async function delUser(id) { if (id === S.user.id) { toast(t('مينفعش تح�
 var AT = { from: '', to: '' };
 function atDay(d) { var p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
 function atTime(x) { if (!x) return '-'; var d = new Date(x); var p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()); }
-function atHours(r) { if (!r.check_in || !r.check_out) return null; var h = (new Date(r.check_out) - new Date(r.check_in)) / 3600000; return h < 0 ? 0 : h; }
+function atHours(r) {
+  if (!r.check_in || !r.check_out) return null;
+  var a = new Date(r.check_in).getTime(), b = new Date(r.check_out).getTime();
+  if (!isFinite(a) || !isFinite(b)) return null;
+  var h = (b - a) / 3600000;   /* وردية تعدي نص الليل: الفرق الحقيقي بين الوقتين، مش طرح ساعات اليوم */
+  return h < 0 ? 0 : h;
+}
+function atDateTime(x) { if (!x) return '-'; var d = new Date(x); var p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function atOpenUrl(uid) { return '/attendance?user_id=eq.' + uid + '&check_in=not.is.null&check_out=is.null&select=*&order=check_in.desc&limit=1'; }
+async function atOpenFor(uid) { try { var r = await api(atOpenUrl(uid)); return (r && r.length) ? r[0] : null; } catch (e) { return null; } }
 function atDur(mins) { var h = Math.floor(mins / 60), m = mins % 60; return h + ':' + (m < 10 ? '0' : '') + m; }
 function atWho() {
   var sel = document.getElementById('atUser');
@@ -1821,7 +1830,8 @@ async function renderAttendance() {
   var today = atDay(new Date());
   var staff = [];
   if (isMgr()) { try { staff = await api('/rpc/users_list', 'POST', { p_username: S.user.username, p_password: S.pass }); } catch (e) { staff = []; } }
-  var rows;
+  var rows, openRows = [];
+  try { openRows = (await api('/attendance?check_in=not.is.null&check_out=is.null&select=*&order=check_in.asc&limit=200')) || []; } catch (e2) { openRows = []; }
   try { rows = await api('/attendance?work_date=eq.' + today + '&select=*&order=check_in.asc.nullslast'); }
   catch (e) {
     el.innerHTML = '<div class="panel"><h3 style="margin-bottom:10px">' + t('الحضور والانصراف', 'Attendance') + '</h3>' +
@@ -1830,6 +1840,9 @@ async function renderAttendance() {
     return;
   }
   rows = rows || [];
+  var seenIds = {}; rows.forEach(function (r) { seenIds[r.id] = 1; });
+  openRows.forEach(function (r) { if (!seenIds[r.id]) { rows.push(r); seenIds[r.id] = 1; } });
+  rows.sort(function (a, b) { var x = a.check_in ? new Date(a.check_in).getTime() : 9e15, y = b.check_in ? new Date(b.check_in).getTime() : 9e15; return x - y; });
   var opts = staff.map(function (u) {
     return '<option value="' + u.id + '" data-u="' + esc(u.username) + '"' + (u.username === S.user.username ? ' selected' : '') + '>' + esc(u.username) + (u.role === 'Manager' ? t(' (مدير)', ' (Manager)') : '') + '</option>';
   }).join('');
@@ -1841,22 +1854,24 @@ async function renderAttendance() {
     '<button class="b-red" style="padding:14px" onclick="atOut()">' + t('تسجيل انصراف', 'Check out') + '</button></div>' +
     '<p style="color:var(--mut);font-size:12.5px;margin-top:10px">' + t('الكاشير بيسجل لنفسه بس، والمدير يقدر يسجل لأي موظف.', 'A cashier records for themselves only; a manager can record for any employee.') + '</p></div>';
 
-  var inNow = rows.filter(function (r) { return r.check_in && !r.check_out; });
+  var inNow = openRows;   /* مفتوح = أي وردية لسه من غير انصراف، مهما كان يومها */
   var nowRows = inNow.map(function (r) {
     var mins = Math.max(0, Math.round((Date.now() - new Date(r.check_in)) / 60000));
-    return '<tr><td>' + esc(r.username) + '</td><td>' + atTime(r.check_in) + '</td><td><b>' + atDur(mins) + '</b></td></tr>';
+    var other = (r.work_date !== today);
+    return '<tr><td>' + esc(r.username) + '</td><td>' + (other ? atDateTime(r.check_in) : atTime(r.check_in)) + '</td><td><b>' + atDur(mins) + '</b></td></tr>';
   }).join('');
   var nowPanel = '<div class="panel"><h3 style="margin-bottom:10px">' + t('حاضرين دلوقتي', 'Currently in') + ' <span class="pill' + (inNow.length ? '' : ' zero') + '">' + inNow.length + '</span></h3>' +
     (inNow.length ? '<table><tr><th>' + t('الموظف', 'Employee') + '</th><th>' + t('حضور', 'In') + '</th><th>' + t('مدة', 'For') + '</th></tr>' + nowRows + '</table>'
       : '<p style="color:var(--mut)">' + t('محدش مسجل حضور دلوقتي', 'Nobody is checked in right now') + '</p>') +
-    '<h4 style="margin:16px 0 8px;font-size:15px">' + t('سجل النهاردة', "Today's log") + '</h4>' +
+    '<h4 style="margin:16px 0 8px;font-size:15px">' + t('سجل النهاردة والورديات المفتوحة', "Today's log and open shifts") + '</h4>' +
     (rows.length ? '<table><tr><th>' + t('الموظف', 'Employee') + '</th><th>' + t('حضور', 'In') + '</th><th>' + t('انصراف', 'Out') + '</th><th>' + t('ساعات', 'Hours') + '</th></tr>' +
-      rows.map(function (r) { var h = atHours(r); return '<tr><td>' + esc(r.username) + '</td><td>' + atTime(r.check_in) + '</td><td>' + (r.check_out ? atTime(r.check_out) : '<span class="pill red">' + t('لسه', 'open') + '</span>') + '</td><td>' + (h === null ? '-' : h.toFixed(2)) + '</td></tr>'; }).join('') + '</table>'
+      rows.map(function (r) { var h = atHours(r); var dd = (r.work_date !== today) ? '<span class="pill">' + r.work_date + '</span> ' : ''; return '<tr><td>' + esc(r.username) + '</td><td>' + dd + atTime(r.check_in) + '</td><td>' + (r.check_out ? atTime(r.check_out) : '<span class="pill red">' + t('لسه', 'open') + '</span>') + '</td><td>' + (h === null ? '-' : h.toFixed(2)) + '</td></tr>'; }).join('') + '</table>'
       : '<p style="color:var(--mut)">' + t('مفيش سجلات النهاردة', 'No records today') + '</p>') + '</div>';
 
   var f0 = AT.from || atDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   var t0 = AT.to || today;
   var rep = '<div class="panel"><h3 style="margin-bottom:10px">' + t('تقرير الساعات', 'Hours report') + '</h3>' +
+    '<p style="color:var(--mut);font-size:12.5px;margin-bottom:10px">' + t('الوردية اللي بتعدي نص الليل بتتحسب على يوم الحضور (يوم بدايتها).', 'A shift that runs past midnight is counted on the day it started.') + '</p>' +
     '<div class="grid2"><div><label>' + t('من', 'From') + '</label><input id="atFrom" type="date" value="' + f0 + '"></div>' +
     '<div><label>' + t('إلى', 'To') + '</label><input id="atTo" type="date" value="' + t0 + '"></div></div>' +
     '<button class="b-amber" style="width:100%;margin-top:14px;padding:13px" onclick="atReport()">' + t('اعرض التقرير', 'Show report') + '</button>' +
@@ -1869,7 +1884,9 @@ async function atIn() {
   var u = atWho(), today = atDay(new Date());
   if (!isMgr()) u = { id: S.user.id, username: S.user.username };
   try {
-    var ex = await api('/attendance?user_id=eq.' + u.id + '&work_date=eq.' + today + '&select=*');
+    var open = await atOpenFor(u.id);
+    if (open) { toast(t('لسه مسجل حضور من ', 'Still checked in since ') + atDateTime(open.check_in) + t(' — سجّل انصراف الأول', ' - check out first')); return; }
+    var ex = await api('/attendance?user_id=eq.' + u.id + '&work_date=eq.' + today + '&select=*&order=id.desc&limit=1');
     if (ex && ex.length && ex[0].check_in) { toast(t('مسجل حضور بالفعل النهاردة', 'Already checked in today')); return; }
     if (ex && ex.length) { await api('/attendance?id=eq.' + ex[0].id, 'PATCH', { check_in: new Date().toISOString(), created_by: S.user.username }); }
     else { await api('/attendance', 'POST', { user_id: u.id, username: u.username, work_date: today, check_in: new Date().toISOString(), created_by: S.user.username }); }
@@ -1881,11 +1898,17 @@ async function atOut() {
   var u = atWho(), today = atDay(new Date());
   if (!isMgr()) u = { id: S.user.id, username: S.user.username };
   try {
-    var ex = await api('/attendance?user_id=eq.' + u.id + '&work_date=eq.' + today + '&select=*');
-    if (!ex || !ex.length || !ex[0].check_in) { toast(t('مفيش حضور مسجل النهاردة لـ ', 'No check-in today for ') + u.username); return; }
-    if (ex[0].check_out) { toast(t('مسجل انصراف بالفعل', 'Already checked out')); return; }
-    await api('/attendance?id=eq.' + ex[0].id, 'PATCH', { check_out: new Date().toISOString(), closed_by: S.user.username });
-    toast(t('تم تسجيل انصراف: ', 'Checked out: ') + u.username);
+    var open = await atOpenFor(u.id);
+    if (!open) {
+      var ex = await api('/attendance?user_id=eq.' + u.id + '&work_date=eq.' + today + '&select=*&order=id.desc&limit=1');
+      if (!ex || !ex.length || !ex[0].check_in) { toast(t('مفيش حضور مفتوح لـ ', 'No open check-in for ') + u.username); return; }
+      if (ex[0].check_out) { toast(t('مسجل انصراف بالفعل', 'Already checked out')); return; }
+      open = ex[0];
+    }
+    var outAt = new Date().toISOString();
+    await api('/attendance?id=eq.' + open.id, 'PATCH', { check_out: outAt, closed_by: S.user.username });
+    var hh = atHours({ check_in: open.check_in, check_out: outAt });
+    toast(t('تم تسجيل انصراف: ', 'Checked out: ') + u.username + (hh !== null ? ' — ' + hh.toFixed(2) + t(' ساعة', ' h') : ''));
     renderAttendance();
   } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
 }
