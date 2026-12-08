@@ -445,13 +445,14 @@ var ICO = {
 /* أرقام الـ badge على القايمة الجانبية */
 async function refreshBadges() {
   if (!S.user) return;
-  var b = S.badges || { stock: 0, delivery: 0, kitchen: 0, expiry: 0 };
+  var b = S.badges || { stock: 0, delivery: 0, kitchen: 0, expiry: 0, preorders: 0 };
   b.stock = (S.products || []).filter(function (p) { var min = p.min_stock == null ? 5 : p.min_stock; return p.stock !== null && p.stock !== undefined && p.stock <= min; }).length;
   try { var d = await api('/orders?order_type=eq.Delivery&status=eq.Paid&delivery_status=in.(New,OnWay)&select=id&limit=500'); b.delivery = d.length; } catch (e) { b.delivery = b.delivery || 0; }
   try { var k = await api('/orders?status=eq.Paid&kitchen_status=in.(New,Preparing)&select=id&limit=500'); b.kitchen = k.length; } catch (e) { b.kitchen = b.kitchen || 0; }
+  try { var pk = await api('/orders?status=eq.Preorder&select=id,pickup_at&limit=500'); var p0 = new Date(); p0.setHours(0, 0, 0, 0); var p1 = new Date(p0.getTime() + 86400000); b.preorders = pk.filter(function (x) { var u = new Date(x.pickup_at); return u >= p0 && u < p1; }).length; } catch (e) { b.preorders = b.preorders || 0; }
   b.expiry = expCount();
   S.badges = b;
-  ['stock', 'delivery', 'kitchen', 'expiry'].forEach(function (k) {
+  ['stock', 'delivery', 'kitchen', 'expiry', 'preorders'].forEach(function (k) {
     var el = document.getElementById('bdg-' + k);
     if (!el) return;
     if (b[k]) { el.textContent = b[k]; el.style.display = 'flex'; } else { el.textContent = ''; el.style.display = 'none'; }
@@ -471,6 +472,7 @@ function render() {
     it('pos', 'pos', t('الكاشير', 'POS')) +
     it('tables', 'tables', t('الترابيزات', 'Tables')) +
     it('orders', 'orders', t('الأوردرات', 'Orders')) +
+    it('preorders', 'orders', t('الحجوزات', 'Pre-orders'), 'preorders') +
     it('delivery', 'delivery', t('التوصيل', 'Delivery'), 'delivery') +
     it('kitchen', 'kitchen', t('المطبخ', 'Kitchen'), 'kitchen') +
     sec(t('الموظفين', 'TEAM')) +
@@ -506,7 +508,7 @@ function render() {
        '</aside><div class="wrap" id="page"></div>';
   document.getElementById('app').innerHTML = h;
   if (document.body.classList.contains('sideoff')) { var sd = document.getElementById('drawer'); if (sd) sd.classList.add('hide'); }
-  (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, attend: renderAttendance, stock: renderStock, log: renderLog, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras, expiry: renderExpiry, settings: renderSettings })[S.page] || renderPos)();
+  (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, attend: renderAttendance, stock: renderStock, log: renderLog, preorders: renderPreorders, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras, expiry: renderExpiry, settings: renderSettings })[S.page] || renderPos)();
   refreshBadges();
 }
 function go(p) { S.paying = false; S.page = p; render(); }
@@ -564,6 +566,7 @@ function renderPos() {
        '<label>' + t('الدفع', 'Payment') + '</label><select id="opay"><option value="Cash">' + t('كاش', 'Cash') + '</option><option value="Visa">' + t('فيزا', 'Visa') + '</option></select>' +
        '<div class="row" style="margin-top:14px"><button class="b-green" style="padding:13px" onclick="saveOrder(\'Paid\')">' + saveLabel + '</button>' +
        '<button class="b-blue" style="padding:13px" onclick="saveOrder(\'Held\')">' + t('تعليق الأوردر', 'Hold') + '</button></div>' +
+       '<button style="width:100%;margin-top:8px;padding:12px" onclick="preorderModal()">' + t('حجز مسبق (استلام في ميعاد)', 'Pre-order (pickup later)') + '</button>' +
        (onTbl ? '<div style="font-size:12px;color:var(--mut);margin-top:6px">' + t('الأوردر هيفضل مفتوح على الترابيزة لحد ما تحصّله من شاشة الترابيزات', 'The order stays open on the table until you collect it from the Tables screen') + '</div>' : '') +
        '<button style="width:100%;margin-top:8px" onclick="showHeld()">' + t('الأوردرات المعلقة', 'Held orders') + '</button></div></div>';
   document.getElementById('page').innerHTML = h;
@@ -2060,6 +2063,213 @@ async function newBatch(id) {
     toast(t('اتسجلت دفعة جديدة النهاردة', 'New batch set to today'));
     renderExpiry();
   } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
+}
+
+/* ---------- الحجوزات المسبقة (v42) ---------- */
+function pkPad(n) { return (n < 10 ? '0' : '') + n; }
+function pkDayKey(d) { d = (d instanceof Date) ? d : new Date(d); return d.getFullYear() + '-' + pkPad(d.getMonth() + 1) + '-' + pkPad(d.getDate()); }
+function pkTime(iso) { if (!iso) return ''; var d = new Date(iso); return pkPad(d.getHours()) + ':' + pkPad(d.getMinutes()); }
+function pkIso(dateStr, timeStr) {
+  var dp = String(dateStr || '').split('-'), tp = String(timeStr || '12:00').split(':');
+  if (dp.length !== 3) return null;
+  return new Date(Number(dp[0]), Number(dp[1]) - 1, Number(dp[2]), Number(tp[0]) || 0, Number(tp[1]) || 0, 0, 0).toISOString();
+}
+function pkItemName(i) {
+  var p = (S.products || []).find(function (x) { return x.name === i.product_name; });
+  return p ? pname(p) : (i.product_name || '');
+}
+function pkItemsText(o) {
+  return (o.order_items || []).map(function (i) { return i.qty + '\u00d7 ' + pkItemName(i); }).join(' \u00b7 ') || '-';
+}
+function preorderModal() {
+  if (!S.cart.length) { toast(t('السلة فاضية', 'Cart is empty')); return; }
+  var later = new Date(Date.now() + 60 * 60000);
+  if (later.getMinutes() > 30) later.setMinutes(60, 0, 0); else later.setMinutes(30, 0, 0);
+  S.form = readForm();
+  openModal('<h3 style="margin-bottom:6px">' + t('حجز مسبق', 'Pre-order') + '</h3>' +
+    '<p style="color:var(--mut);font-size:13px;margin-bottom:10px">' + t('العميل بيستلم الطلب في الميعاد اللي هتحدده، والفلوس بتتحصّل وقت الاستلام.', 'The customer picks it up at the time you set; payment is collected on pickup.') + '</p>' +
+    '<div class="grid2"><div><label>' + t('يوم الاستلام', 'Pickup date') + '</label><input id="pkDate" type="date" value="' + pkDayKey(later) + '"></div>' +
+    '<div><label>' + t('الساعة', 'Time') + '</label><input id="pkTime" type="time" value="' + pkTime(later.toISOString()) + '"></div></div>' +
+    '<label>' + t('اسم العميل', 'Customer name') + '</label><input id="pkName">' +
+    '<label>' + t('التليفون', 'Phone') + '</label><input id="pkPhone" type="tel" inputmode="tel">' +
+    '<div class="total" style="font-size:18px;margin:10px 0">' + t('الإجمالي: ', 'Total: ') + money(cartTotal()) + '</div>' +
+    '<div class="row"><button class="b-green" onclick="savePreorder()">' + t('حفظ الحجز وطبع التذكرة', 'Save booking and print the slip') + '</button>' +
+    '<button onclick="closeModal()">' + t('إلغاء', 'Cancel') + '</button></div>');
+}
+async function savePreorder() {
+  var ds = val('pkDate'), ts = val('pkTime'), nm = val('pkName').trim(), ph = val('pkPhone').trim();
+  if (!ds || !ts) { toast(t('حدد يوم وساعة الاستلام', 'Set the pickup date and time')); return; }
+  if (!nm) { toast(t('اكتب اسم العميل', 'Enter the customer name')); return; }
+  var iso = pkIso(ds, ts);
+  if (!iso) { toast(t('الميعاد مش صحيح', 'Pickup time is not valid')); return; }
+  if (new Date(iso).getTime() < Date.now() - 60000 && !confirm(t('الميعاد اللي اخترته عدّى. تحب تكمل برضه؟', 'That pickup time is in the past. Continue anyway?'))) return;
+  S.form = readForm();
+  try {
+    var o = await api('/orders', 'POST', { order_type: 'Takeaway', table_no: null, customer: nm, phone: ph || null, address: null,
+      payment_method: 'Cash', discount: discAmt(), total: cartTotal(), cashier: S.user.username, status: 'Preorder', pickup_at: iso }, 'return=representation');
+    var id = o[0].id;
+    var rows = S.cart.map(function (c) {
+      return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty,
+               size_name: c.size || null, addons_text: (c.addons || []).map(function (a) { return a.name; }).join(', ') || null };
+    });
+    try { await api('/order_items', 'POST', rows); }
+    catch (eItems) { await api('/order_items', 'POST', S.cart.map(function (c) { return { order_id: id, product_name: c.name, qty: c.qty, price: c.price, sub_total: c.price * c.qty }; })); }
+    var full = await api('/orders?id=eq.' + id + '&select=*,order_items(*)');
+    closeModal();
+    S.cart = []; S.sel = -1; S.form = null;
+    renderPos();
+    toast(t('تم حفظ الحجز #', 'Booking saved #') + id);
+    if (full && full[0]) printPreorderSlip(full[0]);
+    refreshBadges();
+  } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
+}
+function preorderSlipHtml(o) {
+  var ar = S.lang === 'ar';
+  var css = '*{box-sizing:border-box}body{margin:0;width:300px;font-family:Tahoma,"Segoe UI",Arial,sans-serif;color:#192324;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    '.hd{background:#0F3D3E;color:#fff;text-align:center;padding:14px 8px;border-bottom:4px solid #14B8A6}.hd h2{margin:0;font-size:20px}' +
+    '.ttl{text-align:center;font-size:13px;letter-spacing:1px;color:#6e787a;margin:10px 0 2px}' +
+    '.no{text-align:center;font-size:26px;font-weight:bold;margin-bottom:6px}' +
+    '.when{margin:10px 14px;border:2px solid #0F3D3E;border-radius:10px;text-align:center;padding:10px}' +
+    '.when .d{font-size:19px;font-weight:bold}.when .t{font-size:30px;font-weight:bold;line-height:1.1}' +
+    '.who{padding:0 14px;margin:8px 0}.who .n{font-size:18px;font-weight:bold}.who .p{font-size:14px;color:#444}' +
+    '.it{padding:0 14px}.it .r{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed #ccc;font-size:15px}' +
+    '.it .r b{white-space:nowrap}' +
+    '.tot{margin:10px 14px;background:#0F3D3E;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;font-weight:bold}' +
+    '.tot b{font-size:20px}' +
+    '.pay{text-align:center;margin:10px 14px;padding:8px;border:1.5px dashed #B9876E;border-radius:8px;font-weight:bold;font-size:14px}' +
+    '.ft{text-align:center;color:#6e787a;font-size:11.5px;padding:6px 12px 16px}' +
+    '@page{size:80mm auto;margin:0}' +
+    '@media print{body{width:72mm}*{color:#000!important;background:#fff!important;border-color:#000!important}' +
+    '.hd{padding:8px 4px;border-bottom:2px solid #000}.hd h2{font-size:16px}.when{border:2px solid #000}.when .t{font-size:26px}' +
+    '.tot{border-top:2px solid #000;border-bottom:2px solid #000;border-radius:0}.pay{border:1px dashed #000}}';
+  var items = (o.order_items || []).map(function (i) {
+    var ex = [];
+    if (i.size_name) ex.push(esc(i.size_name));
+    if (i.addons_text) ex.push(esc(i.addons_text));
+    return '<div class="r"><span>' + esc(pkItemName(i)) + (ex.length ? '<div style="font-size:12px;color:#555">' + ex.join(' \u00b7 ') + '</div>' : '') + '</span><b>\u00d7' + i.qty + '</b></div>';
+  }).join('') || '<div class="r"><span>-</span><b></b></div>';
+  var d = new Date(o.pickup_at);
+  var dayTxt = pkPad(d.getDate()) + '/' + pkPad(d.getMonth() + 1) + '/' + d.getFullYear();
+  return '<html dir="' + (ar ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><title>' + t('تذكرة حجز #', 'Booking slip #') + o.id + '</title><style>' + css + '</style></head><body>' +
+    '<div class="hd"><h2>' + esc(st('rest_name', restName())) + '</h2></div>' +
+    '<div class="ttl">' + t('تذكرة حجز مسبق', 'PRE-ORDER SLIP') + '</div>' +
+    '<div class="no">#' + o.id + '</div>' +
+    '<div class="when"><div class="d">' + t('الاستلام يوم ', 'Pickup ') + dayTxt + '</div><div class="t">' + pkTime(o.pickup_at) + '</div></div>' +
+    '<div class="who"><div class="n">' + esc(o.customer || '') + '</div>' + (o.phone ? '<div class="p" dir="ltr">' + esc(o.phone) + '</div>' : '') + '</div>' +
+    '<div class="it">' + items + '</div>' +
+    '<div class="tot"><span>' + t('الإجمالي', 'TOTAL') + '</span><b>' + money(o.total) + '</b></div>' +
+    '<div class="pay">' + t('الدفع عند الاستلام', 'PAYMENT ON PICKUP') + '</div>' +
+    '<div class="ft">' + t('من فضلك احضر في الميعاد المحدد. ', 'Please come at the time above. ') + esc(st('rest_phone', '')) + '</div>' +
+    '</body></html>';
+}
+function printPreorderSlip(o) { printFrameDoc(preorderSlipHtml(o), true, 400); }
+async function printPreorderById(id) {
+  try { var o = await api('/orders?id=eq.' + id + '&select=*,order_items(*)'); if (o && o[0]) printPreorderSlip(o[0]); }
+  catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
+}
+function pkCard(o, kind) {
+  var late = (kind === 'today') && new Date(o.pickup_at) < new Date();
+  var pill = kind === 'done' ? '<span class="pill ok">' + t('اتسلّم', 'Picked up') + '</span>'
+    : (late ? '<span class="pill red">' + t('متأخر', 'Late') + '</span>' : (kind === 'today' ? '<span class="pill warn">' + t('النهاردة', 'Today') + '</span>' : ''));
+  var btns = kind === 'done'
+    ? '<button onclick="printPreorderById(' + o.id + ')">' + t('طباعة', 'Print') + '</button>'
+    : '<button class="b-green" onclick="deliverPreorderModal(' + o.id + ')">' + t('تسليم وتحصيل', 'Deliver and collect') + '</button>' +
+      '<button onclick="printPreorderById(' + o.id + ')">' + t('طباعة', 'Print') + '</button>' +
+      '<button class="b-red" onclick="cancelPreorder(' + o.id + ')">' + t('إلغاء', 'Cancel') + '</button>';
+  return '<div class="panel" style="margin-bottom:10px;padding:12px">' +
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">' +
+      '<div><b style="font-size:20px">' + (kind === 'done' ? '' : pkTime(o.pickup_at)) + '</b> ' + pill +
+        '<div style="font-size:12.5px;color:var(--mut);margin-top:2px" dir="ltr">' + (kind === 'done' ? fmtDT(o.picked_up_at || o.pickup_at) : pkDayKey(o.pickup_at)) + '</div></div>' +
+      '<div style="text-align:start"><b>' + esc(o.customer || '') + '</b>' +
+        (o.phone ? '<div style="font-size:13px;color:var(--mut)" dir="ltr"><a href="tel:' + esc(o.phone) + '" style="color:inherit">' + esc(o.phone) + '</a></div>' : '') + '</div>' +
+    '</div>' +
+    '<div style="margin:8px 0;font-size:14px">' + pkItemsText(o) + '</div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<b style="font-size:16px">' + money(o.total) + '</b>' +
+      '<div class="row" style="margin:0;flex:1 1 220px;max-width:340px">' + btns + '</div>' +
+    '</div></div>';
+}
+async function renderPreorders() {
+  var el = document.getElementById('page');
+  el.innerHTML = '<div class="panel">' + t('بيتحمّل...', 'Loading...') + '</div>';
+  if (!S.products.length) { try { await loadProducts(); } catch (e) {} }
+  var rows;
+  try { rows = await api('/orders?status=in.(Preorder,Done,Canceled)&select=*,order_items(*)&order=pickup_at.asc&limit=300'); }
+  catch (e) {
+    el.innerHTML = '<div class="panel"><h3 style="margin-bottom:10px">' + t('الحجوزات', 'Pre-orders') + '</h3><p class="err">' +
+      t('عمود ميعاد الاستلام لسه مش موجود في Supabase. شغّل ملف site_v42_preorder_supabase.sql مرة واحدة، وبعدين اعمل تحديث للصفحة.',
+        'The pickup column is not in Supabase yet. Run site_v42_preorder_supabase.sql once, then reload the page.') + '</p></div>';
+    return;
+  }
+  var now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = new Date(t0.getTime() + 86400000);
+  var open = rows.filter(function (o) { return o.status === 'Preorder'; });
+  var today = open.filter(function (o) { var u = new Date(o.pickup_at); return u >= t0 && u < t1; });
+  var upcoming = open.filter(function (o) { return new Date(o.pickup_at) >= t1; });
+  var late = open.filter(function (o) { return new Date(o.pickup_at) < t0; });
+  var done = rows.filter(function (o) { return o.status === 'Done'; }).slice(-15).reverse();
+  var h = '<div class="panel" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+    '<div><h3 style="margin:0">' + t('الحجوزات', 'Pre-orders') + '</h3>' +
+    '<p style="color:var(--mut);font-size:12.5px;margin-top:4px">' + t('حجوزات العملاء للاستلام في ميعاد. مش بتتحسب مبيعات غير لما تتسلّم وتتحصّل.', 'Customer bookings for pickup. They do not count as sales until they are delivered and paid.') + '</p></div>' +
+    '<button class="b-blue" onclick="renderPreorders()">' + t('تحديث', 'Refresh') + '</button></div>';
+  function sec(title, list, kind, empty) {
+    var s = '<h3 style="margin:16px 0 8px">' + title + ' <span class="pill">' + list.length + '</span></h3>';
+    if (!list.length) return s + '<p style="color:var(--mut);font-size:13px;margin-bottom:10px">' + empty + '</p>';
+    return s + list.map(function (o) { return pkCard(o, kind); }).join('');
+  }
+  var body = sec(t('النهاردة', 'Today'), today, 'today', t('مفيش استلامات النهاردة.', 'No pickups today.'));
+  if (late.length) body += sec(t('فات ميعاده', 'Past their time'), late, 'late', '');
+  body += sec(t('الجاي', 'Upcoming'), upcoming, 'upcoming', t('مفيش حجوزات جاية.', 'No upcoming bookings.'));
+  body += sec(t('اتسلّمت (آخر 15)', 'Picked up (last 15)'), done, 'done', t('لسه مفيش حجوزات اتسلّمت.', 'No bookings delivered yet.'));
+  el.innerHTML = h + '<div style="max-width:760px;margin:0 auto">' + body + '</div>';
+}
+async function deliverPreorderModal(id) {
+  var o;
+  try { o = await api('/orders?id=eq.' + id + '&select=*,order_items(*)'); }
+  catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); return; }
+  o = o && o[0]; if (!o) return;
+  window.dlBooking = o;
+  openModal('<h3 style="margin-bottom:6px">' + t('تسليم حجز #', 'Deliver booking #') + o.id + '</h3>' +
+    '<p style="color:var(--mut);font-size:13px;margin-bottom:8px">' + esc(o.customer || '') + (o.phone ? ' \u00b7 <span dir="ltr">' + esc(o.phone) + '</span>' : '') + '</p>' +
+    '<div style="font-size:14px;margin-bottom:10px">' + pkItemsText(o) + '</div>' +
+    '<div class="total" style="font-size:20px">' + t('الإجمالي: ', 'Total: ') + money(o.total) + '</div>' +
+    '<label>' + t('طريقة الدفع', 'Payment method') + '</label><select id="dlPay"><option value="Cash">' + t('كاش', 'Cash') + '</option><option value="Visa">' + t('فيزا', 'Visa') + '</option></select>' +
+    '<div class="row" style="margin-top:14px"><button class="b-green" onclick="deliverPreorder(' + o.id + ')">' + t('تم التسليم والتحصيل', 'Delivered and paid') + '</button>' +
+    '<button onclick="closeModal()">' + t('إلغاء', 'Cancel') + '</button></div>');
+}
+async function deliverPreorder(id) {
+  var b = window.dlBooking; if (!b || String(b.id) !== String(id)) return;
+  var pay = (document.getElementById('dlPay') || {}).value || 'Cash';
+  try {
+    var o = await api('/orders', 'POST', { order_type: 'Takeaway', table_no: null, customer: b.customer, phone: b.phone,
+      payment_method: pay, discount: Number(b.discount) || 0, total: Number(b.total) || 0, cashier: S.user.username, status: 'Paid', pickup_at: b.pickup_at }, 'return=representation');
+    var nid = o[0].id;
+    var rows = (b.order_items || []).map(function (i) {
+      return { order_id: nid, product_name: i.product_name, qty: i.qty, price: i.price, sub_total: i.sub_total, size_name: i.size_name || null, addons_text: i.addons_text || null };
+    });
+    try { await api('/order_items', 'POST', rows); }
+    catch (eItems) { await api('/order_items', 'POST', (b.order_items || []).map(function (i) { return { order_id: nid, product_name: i.product_name, qty: i.qty, price: i.price, sub_total: i.sub_total }; })); }
+    await api('/orders?id=eq.' + id, 'PATCH', { status: 'Done', picked_up_at: new Date().toISOString(), done_order_id: nid });
+    try {
+      await loadProducts();
+      for (var j = 0; j < (b.order_items || []).length; j++) {
+        var it = b.order_items[j];
+        var sp = (S.products || []).find(function (x) { return x.name === it.product_name; });
+        if (sp && sp.stock !== null && sp.stock !== undefined) await api('/products?id=eq.' + sp.id, 'PATCH', { stock: sp.stock - it.qty });
+      }
+      await loadProducts();
+    } catch (eStock) {}
+    closeModal();
+    var full = await api('/orders?id=eq.' + nid + '&select=*,order_items(*)');
+    if (full && full[0]) { window.lastKitchen = full[0]; if (receiptAuto()) printReceipt(full[0]); }
+    toast(t('تم التسليم والتحصيل #', 'Delivered and collected #') + nid);
+    window.dlBooking = null;
+    renderPreorders(); refreshBadges();
+  } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
+}
+async function cancelPreorder(id) {
+  if (!confirm(t('تلغي الحجز ده؟', 'Cancel this booking?'))) return;
+  try { await api('/orders?id=eq.' + id, 'PATCH', { status: 'Canceled' }); toast(t('اتلغى الحجز', 'Booking canceled')); renderPreorders(); refreshBadges(); }
+  catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
 }
 
 /* ---------- reports (manager) ---------- */
