@@ -505,11 +505,12 @@ function render() {
          '<div class="suser"><div class="sava">' + esc(ini) + '</div><div><b>' + esc(S.user.username) + '</b><span>' + (mgr ? t('مدير', 'Manager') : t('كاشير', 'Cashier')) + '</span></div></div>' +
          '<div class="sbot"><button onclick="setLang(\'' + (S.lang === 'ar' ? 'en' : 'ar') + '\')">' + (S.lang === 'ar' ? 'English' : 'عربي') + '</button>' +
          '<button class="out" onclick="logout()">' + t('خروج', 'Logout') + '</button></div>' +
-       '</aside><div class="wrap" id="page"></div>';
+       '</aside><div id="bkbar"></div><div class="wrap" id="page"></div>';
   document.getElementById('app').innerHTML = h;
   if (document.body.classList.contains('sideoff')) { var sd = document.getElementById('drawer'); if (sd) sd.classList.add('hide'); }
   (S.page === 'tables' ? renderTables : ({ pos: renderPos, orders: renderOrders, delivery: renderDelivery, kitchen: renderKitchen, shift: renderShift, attend: renderAttendance, stock: renderStock, log: renderLog, preorders: renderPreorders, products: renderProducts, users: renderUsers, sales: renderSales, expenses: renderExpenses, customers: renderCustomers, sizes: renderSizes, extras: renderExtras, expiry: renderExpiry, settings: renderSettings })[S.page] || renderPos)();
   refreshBadges();
+  bkBar();
 }
 function go(p) { S.paying = false; S.page = p; render(); }
 function toggleDrawer(f) {
@@ -1096,9 +1097,15 @@ async function renderSettings() {
       '<p style="color:var(--mut);font-size:12.5px;margin-bottom:10px">' +
       t('بتحمّل ملف واحد (.sql) فيه كل حاجة: الأصناف والتكلفة، الأوردرات، العملاء، المصروفات، الورديات، الإعدادات، والمستخدمين من غير كلمات السر. الملف ده ينفع ترجّع بيه البيانات على Supabase من جديد.',
         'Downloads one .sql file with everything: products and cost, orders, customers, expenses, shifts, settings and users (without passwords). You can restore it into Supabase.') + '</p>' +
+      '<label style="display:flex;align-items:center;gap:10px;margin:0 0 4px;cursor:pointer">' +
+      '<input type="checkbox" id="stBk" style="width:20px;height:20px;margin:0;flex:0 0 auto"' + (backupAuto() ? ' checked' : '') + '>' +
+      '<span style="font-size:14px;color:var(--txt)">' + t('نسخة احتياطية تلقائيًا عند قفل الوردية', 'Back up automatically when a shift closes') + '</span></label>' +
+      '<p style="color:var(--mut);font-size:12px;margin-top:6px">' +
+      t('أول ما تقفل الوردية، الملف بينزل لوحده على الجهاز. لو الجهاز منع التنزيل (بيحصل على الموبايل)، هيطلعلك شريط فوق فيه زرار تنزّل منه النسخة، والوردية بتتقفل عادي في الحالتين.',
+        'As soon as a shift closes, the file downloads by itself. If the device blocks the download (this happens on phones), a bar appears at the top with a button to download it. The shift closes normally either way.') + '</p>' +
       '<button id="bkBtn" class="b-green" style="padding:11px 22px" onclick="siteBackup()">' + t('نسخ احتياطي دلوقتي', 'Back up now') + '</button>' +
-      '<p id="bkStat" style="color:var(--mut);font-size:12px;margin-top:8px">' +
-      (localStorage.getItem('bkLast') ? t('آخر نسخة: ', 'Last backup: ') + localStorage.getItem('bkLast') : t('لسه مفيش نسخة.', 'No backup yet.')) + '</p>' +
+      '<p id="bkStat" style="color:' + (bkStale() ? 'var(--coral)' : 'var(--mut)') + ';font-size:12px;margin-top:8px' + (bkStale() ? ';font-weight:bold' : '') + '">' +
+      bkLastText() + '</p>' +
       '<p style="color:var(--mut);font-size:11.5px;margin-top:6px">' +
       t('لو الملف مش نزل، افتح الموقع في Chrome (مش جوه واتساب) وجرب تاني.', 'If the file does not download, open the site in Chrome (not inside WhatsApp) and try again.') + '</p>' +
       '</div>' : '') +
@@ -1120,6 +1127,7 @@ async function saveSettings() {
     { k: 'receipt_auto', v: (function () { var c = document.getElementById('stRc'); return (c && c.checked) ? '1' : '0'; })() },
     { k: 'shift_auto', v: (function () { var c = document.getElementById('stSh'); return (c && c.checked) ? '1' : '0'; })() }
   ];
+  var bkC = document.getElementById('stBk'); if (bkC) rows.push({ k: 'backup_auto', v: bkC.checked ? '1' : '0' });
   try {
     await api('/settings', 'POST', rows, 'resolution=merge-duplicates,return=minimal');
     await loadSettings();
@@ -1182,85 +1190,226 @@ function bkSql(tbl, rows) {
 function bkDownload(name, text) {
   try {
     var blob = new Blob([text], { type: 'application/sql;charset=utf-8' });
-    if (window.navigator && window.navigator.msSaveBlob) { window.navigator.msSaveBlob(blob, name); return; }
+    if (window.navigator && window.navigator.msSaveBlob) { window.navigator.msSaveBlob(blob, name); return true; }
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url; a.download = name; a.rel = 'noopener';
     document.body.appendChild(a); a.click();
     setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1500);
-  } catch (e) { alert(t('تعذر تنزيل الملف. افتح الموقع في Chrome (مش جوه واتساب) وجرب تاني.', 'Could not download the file. Open the site in Chrome (not inside WhatsApp) and try again.')); }
+    return true;
+  } catch (e) { return false; }
 }
 
+/* كلمة سر المدير الحالية (اللي دخل بيها) - بتيجي من S.pass */
+function bkPass() { return S.pass || (S.user && S.user.pass) || ''; }
+function bkStamp(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + bk2(d.getMonth() + 1) + '-' + bk2(d.getDate()) + ' ' + bk2(d.getHours()) + ':' + bk2(d.getMinutes());
+}
+function bkFileName(stamp) { return 'RestaurantPOS-backup-' + stamp.replace(' ', '_').replace(/:/g, '-') + '.sql'; }
+
+/* بيجهّز نص النسخة واسم الملف من غير ما ينزّل حاجة.
+   extra.shiftId = رقم الوردية اللي اتقفلت (بيتكتب في الهيدر) */
+async function buildBackup(extra) {
+  extra = extra || {};
+  var counts = {}, body = '', costsOk = false, missed = [];
+  for (var i = 0; i < BK.length; i++) {
+    var b = BK[i], rows = [];
+    try { rows = await bkFetch(b.t, b.q, b.o); }
+    catch (e) { missed.push(b.t); counts[b.t] = 0; body += '\n-- ' + b.t + ' : فشل القراءة (read failed)\n'; continue; }
+    if (b.cost) {
+      var cm = {};
+      if (isMgr()) {
+        try {
+          var cr = await api('/rpc/costs_get', 'POST', { p_username: S.user.username, p_password: bkPass() });
+          (cr || []).forEach(function (x) { cm[x.product_id] = x.cost; });
+          costsOk = true;
+        } catch (e) {}
+      }
+      rows.forEach(function (r) { r.cost = (cm[r.id] === undefined ? null : cm[r.id]); });
+    }
+    counts[b.t] = rows.length;
+    body += bkSql(b.t, rows);
+  }
+  var users = [];
+  try { users = await api('/rpc/users_list', 'POST', { p_username: S.user.username, p_password: bkPass() }) || []; } catch (e) {}
+  var stamp = bkStamp();
+  var total = 0;
+  Object.keys(counts).forEach(function (k) { total += counts[k]; });
+  var costNote = '';
+  if (!costsOk) {
+    costNote = isMgr()
+      ? '-- تنبيه / note   : تكلفة الأصناف ما اتقريتش في النسخة دي\n' +
+        '--                   product costs could not be read for this backup\n'
+      : '-- تنبيه / note   : التكلفة مش متضمنة في النسخة دي (اتعملت من حساب كاشير)\n' +
+        '--                   costs are not included (made from a cashier account)\n';
+  }
+  var head =
+    '-- ============================================================\n' +
+    '-- Restaurant POS - نسخة احتياطية من قاعدة بيانات الموقع\n' +
+    '-- Backup of the website database\n' +
+    '-- التاريخ / date : ' + stamp + '\n' +
+    '-- عملها / by     : ' + (S.user ? S.user.username : '') + '\n' +
+    (extra.shiftId ? '-- الوردية / shift: #' + extra.shiftId + ' (اتقفلت واتعملت النسخة لوحدها)\n' : '') +
+    '-- الصفوف / rows  : ' + total + '\n' +
+    costNote +
+    (missed.length ? '-- ناقص / missing : ' + missed.join(', ') + '\n' : '') +
+    Object.keys(counts).map(function (k) { return '--   ' + k + ' = ' + counts[k]; }).join('\n') + '\n' +
+    '-- ------------------------------------------------------------\n' +
+    '-- إزاي ترجّع البيانات (Restore):\n' +
+    '--   1) Supabase -> المشروع -> SQL Editor -> New query\n' +
+    '--   2) افتح الملف ده بـ Notepad -> Ctrl+A -> Ctrl+C\n' +
+    '--   3) الصقه في الـ SQL Editor -> Run\n' +
+    '--   4) الصفوف الموجودة بالفعل مش هتتكرر (on conflict do nothing)\n' +
+    '--   5) المستخدمين مش بيتصدروا بكلمات السر: لو الجدول فاضي ضيفهم\n' +
+    '--      من شاشة المستخدمين في الموقع.\n' +
+    '-- ============================================================\n\n' +
+    'begin;\n' +
+    body + '\n' +
+    '-- إعادة ضبط العدادات بعد الإدخال (sequences)\n' +
+    'do $$\n' +
+    'declare t text; s text; m bigint;\n' +
+    'begin\n' +
+    '  foreach t in array array[' + BK_SEQ.map(function (x) { return "'" + x + "'"; }).join(',') + '] loop\n' +
+    "    s := pg_get_serial_sequence('public.' || t, 'id');\n" +
+    '    if s is not null then\n' +
+    "      execute format('select coalesce(max(id),1) from public.%I', t) into m;\n" +
+    '      perform setval(s, m);\n' +
+    '    end if;\n' +
+    '  end loop;\n' +
+    'end $$;\n\n' +
+    'commit;\n\n' +
+    '-- users (للمرجع بس / reference only - no passwords)\n' +
+    (users.length ? users.map(function (u) { return '--   id ' + u.id + ' | ' + u.username + ' | ' + u.role; }).join('\n') + '\n' : '--   (none)\n');
+  return { text: head, name: bkFileName(stamp), stamp: stamp, total: total, counts: counts, missed: missed, costsOk: costsOk };
+}
+
+/* ---------- حالة النسخة المعلّقة (v43) ---------- */
+/* لو التنزيل اتمنع (موبايل) أو النسخة فشلت، بنحتفظ بحالة هنا لحد ما يتأكد بنفسه */
+function bkSetTodo(o) {
+  try {
+    if (o.text && o.text.length > 2500000) { o.tooBig = true; delete o.text; }
+    localStorage.setItem('bkTodo', JSON.stringify(o));
+  } catch (e) {
+    try {
+      localStorage.setItem('bkTodo', JSON.stringify({ ok: o.ok, stamp: o.stamp, name: o.name, total: o.total, err: o.err, missed: o.missed, tooBig: true }));
+    } catch (e2) {}
+  }
+}
+function bkGetTodo() { try { return JSON.parse(localStorage.getItem('bkTodo') || 'null'); } catch (e) { return null; } }
+function bkClearTodo() { try { localStorage.removeItem('bkTodo'); } catch (e) {} }
+function bkDays(stamp) {
+  try {
+    if (!stamp) return null;
+    var p = String(stamp).split(' '), d = p[0].split('-'), h = (p[1] || '00:00').split(':');
+    var t0 = new Date(+d[0], +d[1] - 1, +d[2], +h[0], +h[1]).getTime();
+    if (isNaN(t0)) return null;
+    return Math.floor((Date.now() - t0) / 86400000);
+  } catch (e) { return null; }
+}
+function bkStale() { var d = bkDays(localStorage.getItem('bkLast')); return d !== null && d >= 1; }
+/* التاريخ يظهر يوم/شهر/سنة ومحاط بعزل اتجاه عشان ما يتقلبش في العربي */
+function bkShow(s) {
+  var p = String(s || '').split(' ');
+  if (p.length < 2) return String(s || '');
+  var d = p[0].split('-');
+  if (d.length !== 3) return String(s || '');
+  return d[2] + '/' + d[1] + '/' + d[0] + ' ' + p[1];
+}
+function bkIsolate(s) { return '\u2066' + s + '\u2069'; }
+function bkLastText() {
+  var s = localStorage.getItem('bkLast');
+  if (!s) return t('لسه مفيش نسخة.', 'No backup yet.');
+  var txt = t('آخر نسخة: ', 'Last backup: ') + bkIsolate(bkShow(s));
+  var d = bkDays(s);
+  if (d !== null && d >= 1) txt += ' — ' + t('بقالها ' + d + ' يوم، اعمل نسخة النهاردة', d + ' day(s) ago, make one today');
+  return txt;
+}
+
+/* الشريط اللي فوق - بيظهر لو فيه نسخة معلّقة أو نسخة فشلت */
+function bkBar() {
+  var el = document.getElementById('bkbar');
+  if (!el) return;
+  var o = bkGetTodo();
+  if (!o || !o.stamp) { el.innerHTML = ''; return; }
+  var bg, bd, fg, msg, acts;
+  var dl = '<button class="b-green" style="padding:8px 14px" onclick="bkTodoDownload()">' + t('نزّل النسخة', 'Download it') + '</button>';
+  var okBtn = '<button style="padding:8px 14px" onclick="bkTodoConfirm()">' + t('الملف نزل ✓', 'File downloaded ✓') + '</button>';
+  if (o.ok) {
+    bg = '#FFFBEB'; bd = '#FCD34D'; fg = '#92400E';
+    msg = t('نسخة احتياطية (' + bkIsolate(bkShow(o.stamp)) + ') اتجهزت' + (o.total ? ' — ' + o.total + ' صف' : '') + '. اتأكد إن ملف الـ SQL نزل على الجهاز.',
+            'Backup (' + bkIsolate(bkShow(o.stamp)) + ') was built' + (o.total ? ' — ' + o.total + ' rows' : '') + '. Make sure the .sql file downloaded.');
+    if (o.missed && o.missed.length) msg = t('النسخة اتعملت بس ناقصة: ' + o.missed.join(', ') + ' — نزّلها وشوف الجداول دي.',
+            'The backup was built but is missing: ' + o.missed.join(', ') + ' — download it and check those tables.');
+    if (o.tooBig) msg = t('النسخة اتجهزت (' + bkIsolate(bkShow(o.stamp)) + ') بس كبيرة عن إنها تتحفظ في المتصفح — نزّلها تاني.',
+            'The backup was built (' + bkIsolate(bkShow(o.stamp)) + ') but is too big to keep in the browser — download it again.');
+    acts = dl + okBtn;
+  } else {
+    bg = '#FEF2F2'; bd = '#FCA5A5'; fg = '#991B1B';
+    msg = t('النسخة الاحتياطية ما اتعملتش: ' + (o.err || '') + ' — الوردية اتقفلت عادي والبيانات موجودة على السيرفر.',
+            'The backup did not run: ' + (o.err || '') + ' — the shift still closed normally and the data is on the server.');
+    acts = '<button class="b-amber" style="padding:8px 14px" onclick="bkRetry()">' + t('جرّب تاني', 'Try again') + '</button>' +
+           '<button style="padding:8px 14px" onclick="bkTodoConfirm()">' + t('إخفاء', 'Hide') + '</button>';
+  }
+  el.innerHTML = '<div class="wrap" style="padding-bottom:0"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:' + bg + ';border:1px solid ' + bd + ';color:' + fg + ';border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.7">' +
+    '<div style="flex:1 1 220px;min-width:0">' + esc(msg) + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' + acts + '</div></div></div>';
+}
+function bkTodoConfirm() { bkClearTodo(); bkBar(); toast(t('تمام', 'OK')); }
+function bkTodoDownload() {
+  var o = bkGetTodo(); if (!o) return;
+  if (!o.text) { bkRetry(); return; }
+  var ok = bkDownload(o.name || ('RestaurantPOS-backup-' + String(o.stamp).replace(' ', '_').replace(/:/g, '-') + '.sql'), o.text);
+  if (!ok) alert(t('تعذر تنزيل الملف. افتح الموقع في Chrome (مش جوه واتساب) وجرب تاني.', 'Could not download the file. Open the site in Chrome (not inside WhatsApp) and try again.'));
+}
+async function bkRetry() {
+  toast(t('بنجهز النسخة...', 'Building the backup...'));
+  await autoBackup({});
+  var o = bkGetTodo();
+  if (o && o.ok) toast(t('النسخة اتجهزت — اتأكد إنها نزلت', 'Backup built - make sure it downloaded'));
+}
+
+/* النسخة اليدوية من شاشة الإعدادات */
 async function siteBackup() {
   if (!isMgr()) { toast(t('النسخة الاحتياطية للمدير بس', 'Backup is for managers only')); return; }
   var btn = document.getElementById('bkBtn');
   var old = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = t('بيتعمل...', 'Working...'); }
   try {
-    var counts = {}, body = '';
-    for (var i = 0; i < BK.length; i++) {
-      var b = BK[i];
-      var rows = await bkFetch(b.t, b.q, b.o);
-      if (b.cost) {
-        var cm = {};
-        try {
-          var cr = await api('/rpc/costs_get', 'POST', { p_username: S.user.username, p_password: S.user.pass });
-          (cr || []).forEach(function (x) { cm[x.product_id] = x.cost; });
-        } catch (e) {}
-        rows.forEach(function (r) { r.cost = (cm[r.id] === undefined ? null : cm[r.id]); });
-      }
-      counts[b.t] = rows.length;
-      body += bkSql(b.t, rows);
-    }
-    var users = [];
-    try { users = await api('/rpc/users_list', 'POST', { p_username: S.user.username, p_password: S.user.pass }) || []; } catch (e) {}
-    var now = new Date();
-    var stamp = now.getFullYear() + '-' + bk2(now.getMonth() + 1) + '-' + bk2(now.getDate()) + ' ' + bk2(now.getHours()) + ':' + bk2(now.getMinutes());
-    var total = 0;
-    Object.keys(counts).forEach(function (k) { total += counts[k]; });
-    var head =
-      '-- ============================================================\n' +
-      '-- Restaurant POS - نسخة احتياطية من قاعدة بيانات الموقع\n' +
-      '-- Backup of the website database\n' +
-      '-- التاريخ / date : ' + stamp + '\n' +
-      '-- عملها / by     : ' + (S.user ? S.user.username : '') + '\n' +
-      '-- الصفوف / rows  : ' + total + '\n' +
-      Object.keys(counts).map(function (k) { return '--   ' + k + ' = ' + counts[k]; }).join('\n') + '\n' +
-      '-- ------------------------------------------------------------\n' +
-      '-- إزاي ترجّع البيانات (Restore):\n' +
-      '--   1) Supabase -> المشروع -> SQL Editor -> New query\n' +
-      '--   2) افتح الملف ده بـ Notepad -> Ctrl+A -> Ctrl+C\n' +
-      '--   3) الصقه في الـ SQL Editor -> Run\n' +
-      '--   4) الصفوف الموجودة بالفعل مش هتتكرر (on conflict do nothing)\n' +
-      '--   5) المستخدمين مش بيتصدروا بكلمات السر: لو الجدول فاضي ضيفهم\n' +
-      '--      من شاشة المستخدمين في الموقع.\n' +
-      '-- ============================================================\n\n' +
-      'begin;\n' +
-      body + '\n' +
-      '-- إعادة ضبط العدادات بعد الإدخال (sequences)\n' +
-      'do $$\n' +
-      'declare t text; s text; m bigint;\n' +
-      'begin\n' +
-      '  foreach t in array array[' + BK_SEQ.map(function (x) { return "'" + x + "'"; }).join(',') + '] loop\n' +
-      "    s := pg_get_serial_sequence('public.' || t, 'id');\n" +
-      '    if s is not null then\n' +
-      "      execute format('select coalesce(max(id),1) from public.%I', t) into m;\n" +
-      '      perform setval(s, m);\n' +
-      '    end if;\n' +
-      '  end loop;\n' +
-      'end $$;\n\n' +
-      'commit;\n\n' +
-      '-- users (للمرجع بس / reference only - no passwords)\n' +
-      (users.length ? users.map(function (u) { return '--   id ' + u.id + ' | ' + u.username + ' | ' + u.role; }).join('\n') + '\n' : '--   (none)\n');
-    bkDownload('RestaurantPOS-backup-' + stamp.replace(' ', '_').replace(/:/g, '') + '.sql', head);
-    localStorage.setItem('bkLast', stamp);
+    var b = await buildBackup();
+    var ok = bkDownload(b.name, b.text);
+    if (!ok) { alert(t('تعذر تنزيل الملف. افتح الموقع في Chrome (مش جوه واتساب) وجرب تاني.', 'Could not download the file. Open the site in Chrome (not inside WhatsApp) and try again.')); return; }
+    if (!b.missed.length) localStorage.setItem('bkLast', b.stamp);
+    bkClearTodo(); bkBar();
     var stat = document.getElementById('bkStat');
-    if (stat) stat.textContent = t('آخر نسخة: ', 'Last backup: ') + stamp + ' — ' + total + t(' صف', ' rows');
-    toast(t('اتعملت النسخة الاحتياطية', 'Backup created'));
+    if (stat) stat.textContent = bkLastText() + (b.missed.length ? '' : ' — ' + b.total + t(' صف', ' rows'));
+    if (b.missed.length) alert(t('النسخة اتعملت بس الجداول دي ما اتقريتش: ', 'The backup was made but these tables could not be read: ') + b.missed.join(', '));
+    else toast(t('اتعملت النسخة الاحتياطية', 'Backup created'));
   } catch (e) {
     alert(t('النسخة الاحتياطية فشلت: ', 'Backup failed: ') + e.message);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = old || t('نسخ احتياطي دلوقتي', 'Back up now'); }
+  }
+}
+
+/* النسخة التلقائية بعد قفل الوردية - مبتوقفش ولا بتفشل قفل الوردية */
+async function autoBackup(extra) {
+  extra = extra || {};
+  try {
+    var b = await buildBackup(extra);
+    var ok = bkDownload(b.name, b.text);
+    if (!ok) {
+      bkSetTodo({ ok: false, stamp: b.stamp, err: t('المتصفح منع التنزيل', 'the browser blocked the download') });
+      bkBar(); return null;
+    }
+    if (!b.missed.length) localStorage.setItem('bkLast', b.stamp);
+    bkSetTodo({ ok: true, stamp: b.stamp, name: b.name, total: b.total, text: b.text, missed: b.missed });
+    bkBar();
+    return b;
+  } catch (e) {
+    bkSetTodo({ ok: false, stamp: bkStamp(), err: (e && e.message) ? e.message : String(e) });
+    bkBar();
+    return null;
   }
 }
 
@@ -1341,6 +1490,7 @@ function kitchenTicket(o) {
 function kitchenAuto() { return st('kitchen_auto', '1') !== '0'; }
 function receiptAuto() { return st('receipt_auto', '1') !== '0'; }
 function shiftAuto() { return st('shift_auto', '1') !== '0'; }
+function backupAuto() { return st('backup_auto', '1') !== '0'; }
 function printKitchen() { printKitchenWindow(window.lastKitchen, false, 400); }
 /* ---------- الطباعة (v42): iframe مخفي بدل نافذة منبثقة ---------- */
 function printFrameDoc(html, quiet, delay) {
@@ -1792,7 +1942,9 @@ async function closeShift() {
     openModal('<h3 style="margin-bottom:10px">' + t('ملخص الوردية', 'Shift summary') + '</h3>' +
       '<div class="dm" style="line-height:2">' + t('عدد الأوردرات: ', 'Orders: ') + d.count + '<br>' + t('المبيعات: ', 'Sales: ') + money(d.sales) + '<br>' + t('فيزا: ', 'Visa: ') + money(d.visa) + ' &nbsp; ' + t('كاش: ', 'Cash: ') + money(d.cash) + '<br>' + t('الخصومات: ', 'Discounts: ') + money(d.disc) + '<br>' + t('المصروفات: ', 'Expenses: ') + money(d.exp) + '<br>' + t('فلوس أول الوردية: ', 'Opening cash: ') + money(d.opened) + '<br>' + t('المفروض في الدرج: ', 'Expected cash: ') + money(d.expected) + '<br>' + t('الفعلي: ', 'Counted: ') + money(v) + '<br><b>' + t('الفرق: ', 'Difference: ') + (x > 0 ? '+' : '') + money(x) + '</b></div>' +
       '<button class="b-blue" style="margin-top:12px;width:100%;padding:12px" onclick="closeModal();shiftReport(window.curShift.sh, window.curShift.d, ' + v + ', new Date().toISOString())">' + t('طباعة تقرير الوردية', 'Print shift report') + '</button>' +
+      (backupAuto() ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">' + t('النسخة الاحتياطية بتتنزّل لوحدها دلوقتي. لو مفيش ملف نزل، هيطلعلك شريط فوق فيه زرار التنزيل.', 'The backup is downloading now. If no file appears, a bar at the top has a download button.') + '</p>' : '') +
       '<button class="b-amber" style="margin-top:8px;width:100%" onclick="closeModal();renderShift()">OK</button>');
+    if (backupAuto()) setTimeout(function () { autoBackup({ shiftId: c.sh.id }); }, 700);
   } catch (e) { alert(t('خطأ: ', 'Error: ') + e.message); }
 }
 
